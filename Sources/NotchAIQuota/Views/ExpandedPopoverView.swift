@@ -105,17 +105,53 @@ struct ExpandedPopoverView: View {
             .pointingHandCursor()
             .help("刷新（上次更新：\(TimeFormatters.relativeUpdated(monitor.lastRefreshDate, now: monitor.tickNow))）")
 
-            // Liquid Glass circular settings button
+            // Highlighted Apple-Blue Liquid Glass circular settings button (clearly visible interactive control)
             Button {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                     showSettings.toggle()
                 }
             } label: {
-                Image(systemName: showSettings ? "xmark" : "gearshape")
+                let blueAccent = Color(red: 0.04, green: 0.52, blue: 1.00)
+                Image(systemName: showSettings ? "xmark" : "gearshape.fill")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.primary.opacity(0.85))
+                    .foregroundStyle(showSettings ? Color.white : blueAccent)
                     .frame(width: 24, height: 24)
-                    .background(LiquidGlassCapsuleBackground(isProminent: showSettings))
+                    .background(
+                        ZStack {
+                            Circle()
+                                .fill(
+                                    showSettings
+                                        ? AnyShapeStyle(
+                                            LinearGradient(
+                                                colors: [Color(red: 0.16, green: 0.60, blue: 1.00), blueAccent],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                        : AnyShapeStyle(
+                                            LinearGradient(
+                                                colors: colorScheme == .dark
+                                                    ? [blueAccent.opacity(0.30), blueAccent.opacity(0.18)]
+                                                    : [blueAccent.opacity(0.20), blueAccent.opacity(0.11)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                )
+                            Circle()
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: showSettings
+                                            ? [Color.white.opacity(0.65), blueAccent.opacity(0.45)]
+                                            : [Color.white.opacity(colorScheme == .dark ? 0.36 : 0.85), blueAccent.opacity(0.42)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    lineWidth: 0.9
+                                )
+                        }
+                        .shadow(color: blueAccent.opacity(showSettings ? 0.35 : 0.16), radius: 4, y: 1)
+                    )
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
