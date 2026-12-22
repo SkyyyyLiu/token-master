@@ -97,15 +97,15 @@ enum CollapsedDisplayStyle: String, CaseIterable, Codable, Identifiable {
 }
 
 enum MultiScreenStrategy: String, CaseIterable, Codable, Identifiable {
-    case followMouse = "followMouse"
     case mainScreenOnly = "mainOnly"
+    case followMouse = "followMouse"
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .followMouse: return "跟随鼠标"
         case .mainScreenOnly: return "固定主屏"
+        case .followMouse: return "跟随鼠标"
         }
     }
 }

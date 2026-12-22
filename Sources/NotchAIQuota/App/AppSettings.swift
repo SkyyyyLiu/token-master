@@ -145,7 +145,7 @@ final class AppSettings: ObservableObject {
             self.hideInFullScreen = true
         }
         self.collapsedStyle = CollapsedDisplayStyle(rawValue: defaults.string(forKey: Keys.collapsedStyle) ?? "") ?? .twoLine
-        self.multiScreenStrategy = MultiScreenStrategy(rawValue: defaults.string(forKey: Keys.multiScreenStrategy) ?? "") ?? .followMouse
+        self.multiScreenStrategy = MultiScreenStrategy(rawValue: defaults.string(forKey: Keys.multiScreenStrategy) ?? "") ?? .mainScreenOnly
         let savedInterval = defaults.integer(forKey: Keys.refreshIntervalSeconds)
         self.refreshIntervalSeconds = savedInterval > 0 ? savedInterval : 120
         self.customAgyCLIPath = defaults.string(forKey: Keys.agyCLIPath) ?? ""
