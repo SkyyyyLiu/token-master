@@ -244,10 +244,10 @@ struct SystemBatteryProvider {
                 compactTimeText = "慢充"
                 summaryText = "电源功率低于当前负载"
             } else if let mins = estimatedMinutes {
-                compactTimeText = "⚡\(Self.formatShortDuration(minutes: mins))"
+                compactTimeText = Self.formatShortDuration(minutes: mins)
                 summaryText = "预计 \(Self.formatMediumDuration(minutes: mins)) 充满"
             } else {
-                compactTimeText = "⚡估算中"
+                compactTimeText = "估算中"
                 summaryText = "正在估算充满时间"
             }
 
