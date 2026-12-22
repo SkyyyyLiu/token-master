@@ -3,7 +3,10 @@
   <h1>Token Master</h1>
   <p><strong>轻量原生 macOS 液态磨砂玻璃 AI 额度与余额悬浮仪表盘</strong></p>
   <p>
-    贴合 MacBook 物理刘海 · 左右边缘自由磁吸 · 原生主题流光环 · 零侵入本地隐私架构
+    贴合 MacBook 物理刘海 · 全尺寸刘海像素级自适应 · 左右边缘自由磁吸 · 零侵入本地隐私架构
+  </p>
+  <p>
+    <strong>简体中文</strong> · <a href="README.en.md">English</a>
   </p>
   <p>
     <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+" />
@@ -19,7 +22,7 @@
 
 同时使用 **Antigravity、Codex、Claude、DeepSeek API、WorkBuddy** 等多个 AI 工具时，最烦人的就是频繁切窗口查剩余额度和 5 小时 / 每周重置时间。
 
-**Token Master** 是一款纯原生 SwiftUI + AppKit 打造的 macOS 轻量桌面悬浮工具：它能自动识别 MacBook 物理刘海并化作左右磨砂双翼，也能随手拖到屏幕左/右边缘收缩成一枚优雅的弧形磨砂耳翼，在不打扰工作流的前提下，让你用余光就能掌控所有 AI 工具的余量与重置倒计时。
+**Token Master** 是一款纯原生 SwiftUI + AppKit 打造的 macOS 轻量桌面悬浮工具：它能实时读取硬件刘海与菜单栏几何参数，自动适配不同型号 MacBook 的刘海尺寸并严丝合缝贴齐菜单栏下沿（绝不压住下方浏览器边框），也能随手拖到屏幕左/右边缘收缩成一枚优雅的弧形磨砂耳翼，在不打扰工作流的前提下，让你用余光就能掌控所有 AI 工具的余量与重置倒计时。
 
 ---
 
@@ -63,50 +66,39 @@
 
 ---
 
-## 🧭 手势与多屏交互
+## 🧭 手势与多屏 / 多型号刘海适配
 
-| 操作 | 触发方式 | 效果 |
+| 操作 / 特性 | 触发方式 | 效果 |
 | :--- | :--- | :--- |
 | **查看单工具详情** | 单击任意圆环 | 直接弹出该工具的精简 `328pt` 详情卡，顶部可一键切回总览 |
 | **调整圆环排列顺序** | **原地长按某个圆环约 `0.42s`**（触控板轻震浮起）后拖动 | 实时丝滑互换工具排列顺序并自动保存 |
 | **自由换边 / 跨屏停靠** | **直接按住胶囊拖动**至顶部刘海、屏幕左侧或屏幕右侧松手 | 磁吸停靠并自动旋转排版；支持跨显示器拖拽 |
 | **侧边自动隐身耳翼** | 停靠在屏幕左/右侧边缘 | 平时自动收缩为 `15pt` 宽弧形磨砂耳翼，鼠标移入丝滑滑出大环简显胶囊，移出自动缩回 |
 | **全屏自动隐身** | 全屏看视频 / PPT 演示 / 全屏游戏 | 零权限检测全屏窗口并自动隐身，退出全屏立即恢复（右上角沙漏菜单栏图标也可一键「临时隐身」） |
-| **无刘海屏自动适配** | 移至外接显示器或无刘海 Mac | 自动检测硬件 `safeAreaInsets.top`，有刘海呈左右双翼，无刘海呈顶部完整居中胶囊 |
-
----
-
-## 🔌 数据源接入与隐私承诺
-
-Token Master 坚持 **100% 本地优先、只读安全、零隐私上传** 原则：
-
-| 工具 | 接入方式 | 首次配置说明 |
-| :--- | :--- | :--- |
-| **Antigravity** | 调用官方 CLI `agy usage --json` | 若未安装 `agy`，运行 `curl -fsSL https://antigravity.google/cli/install.sh \| bash` 即可自动复用登录态 |
-| **Codex** | 纯本地只读解析 `~/.codex/sessions/*.jsonl`（手动刷新可走官方只读 `codex app-server`） | 开箱即用，零网络开销 |
-| **DeepSeek** | 调用官方公开接口 `GET https://api.deepseek.com/user/balance` | 点击 DeepSeek 蓝鲸环粘贴 API Key；**Key 加密存于 macOS 系统钥匙串，严格「只写不可读/不可拷贝」**；24h 消耗在本地按余额差自动累计 |
-| **Claude** | 读取 Claude Code 官方 `statusLine` JSON 钩子输出 | 点开 Claude 详情卡一键复制桥接脚本，在 `~/.claude/settings.json` 中配置 `statusLine` 即可全自动同步 |
-| **WorkBuddy** | 只读查询本地 `~/.workbuddy/workbuddy.db`（`session_usage`） | 默认隐藏，可在设置中勾选开启并填入初始剩余积分锚点，之后自动扣减本地记录的增量消耗 |
-
-> **⚠️ 关于 WorkBuddy 积分显示的说明（免责声明）**
-> WorkBuddy 采用积分制，目前官方未开放可用于实时查询账户总余额的公开 API 或 CLI 接口，且客户端不会在本地落盘账户总剩余积分。因此本工具对 WorkBuddy 的实现方式为「用户手动填入初始剩余积分锚点 + 读取本地数据库会话消耗进行扣减估算」——当套餐每月刷新、领取平台奖励积分、充值加购、或在其它设备/网页端消耗积分时，本地估算值会产生偏差。**Token Master 中的 WorkBuddy 积分仅作日常消耗趋势参考，不能准确、完整地反映账户实际剩余积分；准确余额请以 WorkBuddy 客户端「设置 → 套餐与积分」或官网账单为准。**
-
-> **安全说明**：本应用不会将任何 API Key、对话内容或账户信息上传至第三方服务器；打包产物中不含任何用户配置或凭证。
+| **全型号刘海像素级适配** | 14"/16" MacBook Pro、13"/15" MacBook Air、任意缩放分辨率与外接屏 | 实时查询 `NSScreen.safeAreaInsets` 与 `auxiliaryTopLeftArea / auxiliaryTopRightArea`，动态自适应刘海宽度、高度、圆环尺寸并对齐 Retina 物理像素，绝不压住下方窗口边框；无刘海屏自动居中成单条胶囊 |
 
 ---
 
 ## 📦 安装与使用
 
-### 方式一：直接下载安装包（推荐）
-1. 前往本仓库 **Releases** 页面下载 `Token-Master-v1.0.0-arm64.zip`（适用于 Apple Silicon M 系列 Mac，macOS 14.0+）；
-2. 解压后将 `Token Master.app` 拖入 `/Applications`（应用程序）文件夹；
-3. 由于个人开源应用未经 Apple 公证，首次打开若系统提示无法验证开发者，在终端执行一行即可放行：
-   ```bash
-   xattr -cr "/Applications/Token Master.app"
-   ```
-4. 打开应用后，首次运行默认展示 **Antigravity、Codex、DeepSeek、Claude** 四个工具（WorkBuddy 默认隐藏），可在面板右上角 ⚙️ 设置中自由开关并开启「开机自启」。
+### 方式一：纯图形界面安装（推荐 · 全程无需打开终端命令行）
 
-### 方式二：从源码本地编译打包
+不会命令行也没关系，直接按以下 4 步鼠标点击即可完成安装：
+
+1. 前往本仓库 [**Releases 页面**](https://github.com/SkyyyyLiu/token-master/releases/latest) 下载最新压缩包 `Token-Master-v1.0.0-arm64.zip`（适用于 Apple Silicon M1/M2/M3/M4 系列 Mac，macOS 14.0+）；
+2. 在「访达（Finder）」中**双击**下载好的 `.zip` 文件解压，将里面的 **`Token Master.app`** 直接拖进左侧边栏的 **「应用程序（Applications）」** 文件夹；
+3. 双击打开 `Token Master`：
+   - 由于个人开源软件未经 Apple 付费公证，macOS 首次启动会弹窗提示「无法验证开发者 / Apple 无法检查是否包含恶意软件」，此时点 **「完成」** 或 **「取消」** 关闭弹窗；
+   - 打开苹果电脑的 **「系统设置（System Settings）」→「隐私与安全性（Privacy & Security）」**，向下滚动到最底部的「安全性」区域，会看到关于 `"Token Master"` 的提示，点击旁边的 **「仍要打开（Open Anyway）」** 并验证指纹/密码即可正常启动！
+4. 首次运行默认展示 **Antigravity、Codex、DeepSeek、Claude** 四个工具（WorkBuddy 默认隐藏），点击胶囊右上角 ⚙️ 设置即可自由勾选开关、调整显示位置或开启「开机自启」。
+
+> **备选命令行放行（仅当系统提示「文件已损坏，无法打开」时使用）**
+> 个别 macOS 版本下载未公证压缩包时会附加隔离标记并误报「已损坏」。此时按下 `⌘ Command + Space` 打开聚焦搜索，输入 **「终端」** 回车打开，粘贴下面这一行再回车即可解除隔离标记并正常打开：
+> ```bash
+> xattr -cr "/Applications/Token Master.app"
+> ```
+
+### 方式二：从源码本地编译打包（开发者）
 环境要求：**macOS 14.0+**、**Xcode 15+ / Swift 5.9+**（零第三方 Swift Package 依赖，全离线编译约 6 秒）。
 
 ```bash
@@ -120,6 +112,25 @@ cd token-master
 cp -R "dist/Token Master.app" "/Applications/Token Master.app"
 open "/Applications/Token Master.app"
 ```
+
+---
+
+## 🔌 数据源接入与隐私承诺
+
+Token Master 坚持 **100% 本地优先、只读安全、零隐私上传** 原则：
+
+| 工具 | 接入方式 | 首次配置说明（是否需要命令行） |
+| :--- | :--- | :--- |
+| **Codex** | 纯本地只读解析 `~/.codex/sessions/*.jsonl`（手动刷新可走官方只读 `codex app-server`） | **免命令行 · 开箱即用**：只要本机用过 Codex App / CLI，打开自动显示 |
+| **DeepSeek** | 调用官方公开接口 `GET https://api.deepseek.com/user/balance` | **免命令行 · 界面粘贴**：点击 DeepSeek 蓝鲸环粘贴 API Key 即可；**Key 加密存于 macOS 钥匙串，严格「只写不可读/不可拷贝」**；24h 消耗在本地自动累计 |
+| **WorkBuddy** | 只读查询本地 `~/.workbuddy/workbuddy.db`（`session_usage`） | **免命令行 · 界面设置**：默认隐藏，在设置中勾选开启并填入当前剩余积分锚点即可 |
+| **Antigravity** | 调用官方 CLI `agy usage --json` | 若尚未安装 `agy`，按 `⌘+Space` 打开「终端」粘贴官方一键安装命令：`curl -fsSL https://antigravity.google/cli/install.sh \| bash` 即可自动复用登录态 |
+| **Claude** | 读取 Claude Code 官方 `statusLine` JSON 钩子输出 | 点开 Claude 详情卡一键复制桥接脚本，在 `~/.claude/settings.json` 中配置 `statusLine` 即可全自动同步 |
+
+> **⚠️ 关于 WorkBuddy 积分显示的说明（免责声明）**
+> WorkBuddy 采用积分制，目前官方未开放可用于实时查询账户总余额的公开 API 或 CLI 接口，且客户端不会在本地落盘账户总剩余积分。因此本工具对 WorkBuddy 的实现方式为「用户手动填入初始剩余积分锚点 + 读取本地数据库会话消耗进行扣减估算」——当套餐每月刷新、领取平台奖励积分、充值加购、或在其它设备/网页端消耗积分时，本地估算值会产生偏差。**Token Master 中的 WorkBuddy 积分仅作日常消耗趋势参考，不能准确、完整地反映账户实际剩余积分；准确余额请以 WorkBuddy 客户端「设置 → 套餐与积分」或官网账单为准。**
+
+> **安全说明**：本应用不会将任何 API Key、对话内容或账户信息上传至第三方服务器；打包产物中不含任何用户配置或凭证。
 
 ---
 
@@ -138,7 +149,7 @@ open "/Applications/Token Master.app"
     ├── App/                                  # 应用入口、菜单栏沙漏控制器、UserDefaults 设置
     ├── Models/                               # 统一额度快照与多屏停靠数据模型
     ├── Services/                             # 五大工具数据适配器、Keychain 封装、24h 消耗追踪
-    ├── Windowing/                            # 无焦点悬浮 NSPanel、刘海对齐、拖拽磁吸与全屏隐身
+    ├── Windowing/                            # 无焦点悬浮 NSPanel、刘海像素对齐、拖拽磁吸与全屏隐身
     └── Views/                                # 液态磨砂玻璃、45°流光环、收起胶囊与精简详情面板
 ```
 

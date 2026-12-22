@@ -20,6 +20,8 @@ final class DockedWindowController: ObservableObject {
     @Published var isAutoHiddenForFullScreen: Bool = false
     @Published var currentScreenHasNotch: Bool = false
     @Published var currentNotchWidth: CGFloat = 186
+    @Published var currentNotchHeight: CGFloat = 32
+    @Published var currentTopCapsuleHeight: CGFloat = 30
 
     private let monitor: QuotaMonitor
     private let settings: AppSettings
@@ -507,16 +509,30 @@ final class DockedWindowController: ObservableObject {
     }
 
     private func updateNotchMetrics(for screen: NSScreen) {
-        let hasNotch = screen.safeAreaInsets.top > 0
+        let safeTop = screen.safeAreaInsets.top
+        let menuBarReserved = screen.frame.maxY - screen.visibleFrame.maxY
+        let hasNotch = safeTop > 0
         currentScreenHasNotch = hasNotch
+
+        // Measure exact physical notch width across all MacBook models & macOS HiDPI scaling settings
         if hasNotch,
            let leftArea = screen.auxiliaryTopLeftArea,
            let rightArea = screen.auxiliaryTopRightArea {
             let gap = rightArea.minX - leftArea.maxX
-            currentNotchWidth = gap > 80 ? gap + 8 : 190
+            currentNotchWidth = gap > 60 ? gap + 6 : 190
         } else {
             currentNotchWidth = 190
         }
+
+        // Measure exact vertical menu-bar / notch band height so the capsule never overhangs onto app windows below
+        let bandHeight: CGFloat
+        if hasNotch {
+            bandHeight = menuBarReserved >= 18 ? min(safeTop, menuBarReserved) : safeTop
+        } else {
+            bandHeight = menuBarReserved >= 18 ? menuBarReserved : 30
+        }
+        currentNotchHeight = bandHeight
+        currentTopCapsuleHeight = min(34, max(22, floor(bandHeight) - 2))
     }
 
     private func positionCapsule(animated: Bool) {
@@ -530,29 +546,40 @@ final class DockedWindowController: ObservableObject {
 
         let frame = screen.frame
         let visible = screen.visibleFrame
+        let scale = max(1.0, screen.backingScaleFactor)
+        let snap: (CGFloat) -> CGFloat = { ($0 * scale).rounded() / scale }
         let isSideEarMode = settings.dockEdge.isVertical && settings.sideAutoHide && !isSidePeeked && !isExpanded && !isDragging
 
         let origin: NSPoint
 
         switch settings.dockEdge {
         case .topNotch:
-            let topShadowPadBottom: CGFloat = settings.collapsedStyle == .hoverOnly ? 0 : 6
+            let topPad: CGFloat = settings.collapsedStyle == .hoverOnly ? 0 : 1
+            let bottomShadowPad: CGFloat = settings.collapsedStyle == .hoverOnly ? 0 : 4
+            let visualHeight = max(8, size.height - topPad - bottomShadowPad)
+            let bandHeight = currentNotchHeight
+
             if currentScreenHasNotch,
                let leftArea = screen.auxiliaryTopLeftArea,
                let rightArea = screen.auxiliaryTopRightArea {
                 // Symmetric dual-wing layout guarantees window midX == physical notch centerX
                 let notchCenterX = (leftArea.maxX + rightArea.minX) / 2.0
-                let x = notchCenterX - size.width / 2.0
-                let menuBarHeight = max(36, screen.safeAreaInsets.top)
-                let visualHeight = size.height - topShadowPadBottom
-                let y = frame.maxY - menuBarHeight + (menuBarHeight - visualHeight) / 2.0 - topShadowPadBottom
+                let x = snap(notchCenterX - size.width / 2.0)
+                // Pixel-align vertically inside [frame.maxY - bandHeight, frame.maxY] with zero overhang below the notch
+                let visualBottomY = frame.maxY - bandHeight + (bandHeight - visualHeight) / 2.0
+                let y = snap(visualBottomY - bottomShadowPad)
                 origin = NSPoint(x: x, y: y)
             } else {
-                let x = frame.midX - size.width / 2.0
-                let visualHeight = size.height - topShadowPadBottom
-                let menuBarTopY = frame.maxY - visualHeight - 2 - topShadowPadBottom
-                let finalY = (frame.maxY - visible.maxY) >= 24 ? menuBarTopY : (visible.maxY - size.height - 2)
-                origin = NSPoint(x: x, y: finalY)
+                let x = snap(frame.midX - size.width / 2.0)
+                let menuBarReserved = frame.maxY - visible.maxY
+                let visualBottomY: CGFloat
+                if menuBarReserved >= 18 {
+                    visualBottomY = frame.maxY - bandHeight + (bandHeight - visualHeight) / 2.0
+                } else {
+                    visualBottomY = visible.maxY - visualHeight - 2
+                }
+                let y = snap(visualBottomY - bottomShadowPad)
+                origin = NSPoint(x: x, y: y)
             }
 
         case .leftEdge:
@@ -841,6 +868,7 @@ private struct CapsulePanelHostView: View {
             dockEdge: settings.dockEdge,
             hasPhysicalNotch: controller.currentScreenHasNotch,
             notchGapWidth: controller.currentNotchWidth,
+            topCapsuleHeight: controller.currentTopCapsuleHeight,
             isExpanded: controller.isExpanded,
             isSidePeeked: controller.isSidePeeked,
             activeTab: controller.activeTab,

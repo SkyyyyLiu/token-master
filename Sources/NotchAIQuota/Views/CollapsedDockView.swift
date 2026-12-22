@@ -52,6 +52,7 @@ struct CollapsedDockView: View {
     let dockEdge: DockEdge
     let hasPhysicalNotch: Bool
     let notchGapWidth: CGFloat
+    let topCapsuleHeight: CGFloat
     let isExpanded: Bool
     let isSidePeeked: Bool
     let activeTab: PopoverTab
@@ -345,14 +346,17 @@ struct CollapsedDockView: View {
         let splitCount = providers.count >= 4 ? 2 : 1
         let leftProviders = Array(providers.prefix(splitCount))
         let rightProviders = Array(providers.dropFirst(splitCount))
+        let capsuleH = topCapsuleHeight
+        let cornerR = min(13, capsuleH * 0.42)
+        let dividerH = max(12, capsuleH * 0.48)
 
-        return SymmetricNotchLayout(notchGapWidth: max(150, notchGapWidth)) {
+        return SymmetricNotchLayout(notchGapWidth: max(110, notchGapWidth)) {
             // Subview 0: Left Wing (flush against left side of physical notch)
             HStack(spacing: 5) {
                 ForEach(Array(leftProviders.enumerated()), id: \.element.id) { idx, p in
                     if idx > 0 {
                         Divider()
-                            .frame(height: 16)
+                            .frame(height: dividerH)
                             .opacity(0.26)
                     }
                     ringButton(for: p, compact: false)
@@ -360,8 +364,8 @@ struct CollapsedDockView: View {
             }
             .fixedSize()
             .padding(.horizontal, 6)
-            .frame(height: 34)
-            .frostedGlass(cornerRadius: 13, material: .popover, shadowRadius: 4, shadowY: 1)
+            .frame(height: capsuleH)
+            .frostedGlass(cornerRadius: cornerR, material: .popover, shadowRadius: 3, shadowY: 1)
             .contentShape(Rectangle())
             .onTapGesture { onToggleOverview() }
             .pointingHandCursor()
@@ -373,7 +377,7 @@ struct CollapsedDockView: View {
                         ForEach(Array(rightProviders.enumerated()), id: \.element.id) { idx, p in
                             if idx > 0 {
                                 Divider()
-                                    .frame(height: 16)
+                                    .frame(height: dividerH)
                                     .opacity(0.26)
                             }
                             ringButton(for: p, compact: false)
@@ -381,40 +385,44 @@ struct CollapsedDockView: View {
                     }
                     .fixedSize()
                     .padding(.horizontal, 6)
-                    .frame(height: 34)
-                    .frostedGlass(cornerRadius: 13, material: .popover, shadowRadius: 4, shadowY: 1)
+                    .frame(height: capsuleH)
+                    .frostedGlass(cornerRadius: cornerR, material: .popover, shadowRadius: 3, shadowY: 1)
                     .contentShape(Rectangle())
                     .onTapGesture { onToggleOverview() }
                 } else {
-                    Color.clear.frame(width: 1, height: 34)
+                    Color.clear.frame(width: 1, height: capsuleH)
                 }
             }
         }
         .padding(.horizontal, 6)
         .padding(.top, 1)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
 
     // MARK: - 4. External Monitor Centered Horizontal Frosted Pill
     private var horizontalPillLayout: some View {
-        HStack(spacing: 6) {
+        let capsuleH = topCapsuleHeight
+        let cornerR = min(15, capsuleH * 0.46)
+        let dividerH = max(12, capsuleH * 0.48)
+
+        return HStack(spacing: 6) {
             ForEach(Array(providers.enumerated()), id: \.element.id) { idx, p in
                 if idx > 0 {
                     Rectangle()
                         .fill(Color.primary.opacity(0.14))
-                        .frame(width: 0.75, height: 16)
+                        .frame(width: 0.75, height: dividerH)
                 }
                 ringButton(for: p, compact: false)
             }
         }
         .padding(.horizontal, 8)
-        .frame(height: 34)
-        .frostedGlass(cornerRadius: 16, material: .popover, shadowRadius: 4, shadowY: 1)
+        .frame(height: capsuleH)
+        .frostedGlass(cornerRadius: cornerR, material: .popover, shadowRadius: 3, shadowY: 1)
         .contentShape(Rectangle())
         .onTapGesture { onToggleOverview() }
         .padding(.horizontal, 6)
         .padding(.top, 1)
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
     }
 
     // MARK: - 5. Top Pure Hidden Hover Trigger Strip
@@ -443,6 +451,11 @@ struct CollapsedDockView: View {
         let isReordering = (reorderingProvider == provider)
         let refill = monitor.activeRefillEvents[provider]
 
+        let ringDiameter = min(23, max(16, topCapsuleHeight - 8))
+        let ringLineWidth = max(2.8, ringDiameter * 0.16)
+        let valueFontSize: CGFloat = topCapsuleHeight <= 25 ? 8.8 : (topCapsuleHeight <= 30 ? 9.6 : 10.0)
+        let timeFontSize: CGFloat = topCapsuleHeight <= 25 ? 7.0 : (topCapsuleHeight <= 30 ? 7.6 : 8.0)
+
         return Button {
             onSelectProvider(provider)
         } label: {
@@ -452,8 +465,8 @@ struct CollapsedDockView: View {
                     fraction: snap.primaryRemainingFraction,
                     isLowQuota: low,
                     lowQuotaUrgency: urgency,
-                    diameter: 24,
-                    lineWidth: 3.8,
+                    diameter: ringDiameter,
+                    lineWidth: ringLineWidth,
                     showLogoInside: false,
                     refillEvent: refill
                 )
@@ -461,14 +474,14 @@ struct CollapsedDockView: View {
                 if settings.collapsedStyle == .twoLine && !compact && provider != .deepseek {
                     VStack(alignment: .leading, spacing: -1) {
                         Text(snap.primaryValueText)
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .font(.system(size: valueFontSize, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(low ? Color.red : .primary)
                             .urgentBreathing(urgency)
                             .lineLimit(1)
 
                         Text(refill?.message ?? snap.primaryTimeText)
-                            .font(.system(size: 8, weight: .medium, design: .rounded))
+                            .font(.system(size: timeFontSize, weight: .medium, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(refill != nil ? ProviderThemePalette.accentColor(for: provider, isLowQuota: false) : (low ? Color.red.opacity(0.9) : .secondary))
                             .urgentBreathing(urgency)
@@ -476,7 +489,7 @@ struct CollapsedDockView: View {
                     }
                 } else {
                     Text(low && snap.primaryResetDate != nil ? snap.primaryTimeText : snap.primaryValueText)
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                        .font(.system(size: valueFontSize + 0.4, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(low ? Color.red : .primary)
                         .urgentBreathing(urgency)
