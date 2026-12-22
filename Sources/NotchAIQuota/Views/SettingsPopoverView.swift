@@ -15,16 +15,19 @@ struct SettingsPopoverView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            settingSection(title: "显示的工具（WorkBuddy 默认隐藏）") {
+            settingSection(title: "显示的项目（WorkBuddy 默认隐藏，系统电量默认排最右）") {
                 LazyVGrid(columns: providerColumns, alignment: .leading, spacing: 6) {
                     ForEach(ProviderID.allCases) { provider in
-                        Toggle(provider.displayName, isOn: Binding(
-                            get: { settings.enabledProviders.contains(provider) },
+                        let isUnavailableBattery = (provider == .battery && !settings.hasInternalBattery)
+                        Toggle(isUnavailableBattery ? "系统电量（无电池）" : provider.displayName, isOn: Binding(
+                            get: { !isUnavailableBattery && settings.enabledProviders.contains(provider) },
                             set: { settings.setProvider(provider, enabled: $0) }
                         ))
                         .toggleStyle(.checkbox)
                         .font(.system(size: 11))
-                        .pointingHandCursor()
+                        .disabled(isUnavailableBattery)
+                        .opacity(isUnavailableBattery ? 0.45 : 1.0)
+                        .pointingHandCursor(!isUnavailableBattery)
                     }
                 }
             }

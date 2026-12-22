@@ -9,7 +9,8 @@ final class QuotaMonitor: ObservableObject {
         .codex: .placeholder(for: .codex),
         .deepseek: .placeholder(for: .deepseek),
         .claude: .placeholder(for: .claude),
-        .workbuddy: .placeholder(for: .workbuddy)
+        .workbuddy: .placeholder(for: .workbuddy),
+        .battery: .placeholder(for: .battery)
     ]
 
     @Published var isRefreshing: Bool = false
@@ -27,6 +28,8 @@ final class QuotaMonitor: ObservableObject {
     private let deepSeekProvider = DeepSeekQuotaProvider()
     private let claudeProvider = ClaudeQuotaProvider()
     private let workBuddyProvider = WorkBuddyQuotaProvider()
+    private let batteryProvider = SystemBatteryProvider()
+    private var batteryWatcher: SystemBatteryWatcher?
 
     private var pollTimer: Timer?
     private var clockTimer: Timer?
@@ -96,6 +99,14 @@ final class QuotaMonitor: ObservableObject {
             guard f < threshold else { return 0 }
             if f <= 0 { return 1.0 }
             return max(0.05, min(1.0, (threshold - f) / threshold))
+
+        case .battery:
+            guard let detail = snap.batteryDetail else { return 0 }
+            // Only pulse red urgently when actively losing charge at <= 10% (plugging in stops the alarm immediately)
+            let isDraining = (detail.powerState == .discharging) || detail.isSlowChargingDraining
+            guard isDraining, detail.percentage <= 10 else { return 0 }
+            if detail.percentage <= 1 { return 1.0 }
+            return max(0.08, min(1.0, Double(11 - detail.percentage) / 10.0))
         }
     }
 
@@ -111,8 +122,18 @@ final class QuotaMonitor: ObservableObject {
             Task { @MainActor in
                 self?.tickNow = Date()
                 self?.recomputeRelativeTimeTexts()
+                self?.refreshBatteryOnly()
                 self?.checkExpiredResetWindows()
             }
+        }
+
+        if settings.hasInternalBattery {
+            batteryWatcher = SystemBatteryWatcher { [weak self] in
+                Task { @MainActor in
+                    self?.refreshBatteryOnly()
+                }
+            }
+            refreshBatteryOnly()
         }
 
         Task {
@@ -154,6 +175,9 @@ final class QuotaMonitor: ObservableObject {
         applySnapshotWithResetDetection(dsSnap)
         applySnapshotWithResetDetection(claudeSnap)
         applySnapshotWithResetDetection(wbSnap)
+        if settings.hasInternalBattery {
+            snapshots[.battery] = batteryProvider.fetch()
+        }
         hasCompletedInitialFetch = true
     }
 
@@ -263,6 +287,11 @@ final class QuotaMonitor: ObservableObject {
             Task { await refreshAll(forceLive: true) }
             break
         }
+    }
+
+    func refreshBatteryOnly() {
+        guard settings.hasInternalBattery else { return }
+        snapshots[.battery] = batteryProvider.fetch()
     }
 
     func refreshWorkBuddyOnly() async {

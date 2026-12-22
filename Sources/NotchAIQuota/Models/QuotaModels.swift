@@ -7,6 +7,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
     case deepseek
     case claude
     case workbuddy
+    case battery
 
     var id: String { rawValue }
 
@@ -17,6 +18,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
         case .deepseek: return "DeepSeek"
         case .claude: return "Claude"
         case .workbuddy: return "WorkBuddy"
+        case .battery: return "系统电量"
         }
     }
 
@@ -27,6 +29,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
         case .deepseek: return "DeepSeek"
         case .claude: return "Claude"
         case .workbuddy: return "WB"
+        case .battery: return "电量"
         }
     }
 
@@ -42,6 +45,8 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
             return ["/Applications/Claude.app"]
         case .workbuddy:
             return ["/Applications/WorkBuddy.app"]
+        case .battery:
+            return []
         }
     }
 
@@ -49,6 +54,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .deepseek: return URL(string: "https://platform.deepseek.com/usage")
         case .claude: return URL(string: "https://claude.ai/settings/usage")
+        case .battery: return URL(string: "x-apple.systempreferences:com.apple.Battery-Settings.extension")
         default: return nil
         }
     }
@@ -157,6 +163,42 @@ struct DeepSeekBalanceDetail: Equatable {
     }
 }
 
+enum BatteryPowerState: Equatable {
+    case discharging
+    case charging
+    case chargedFull
+    case acPaused
+}
+
+struct SystemBatteryDetail: Equatable {
+    let percentage: Int
+    let powerState: BatteryPowerState
+    let isLowPowerMode: Bool
+    let estimatedMinutes: Int?
+    let isSlowChargingDraining: Bool
+    let watts: Double?
+    let adapterWatts: Int?
+    let healthPercent: Int?
+    let cycleCount: Int?
+    let temperatureCelsius: Double?
+    let voltageVolts: Double?
+
+    var isPluggedIn: Bool {
+        powerState != .discharging
+    }
+
+    var isWarningAmber: Bool {
+        isLowPowerMode || (powerState == .discharging && percentage > 10 && percentage <= 20)
+    }
+
+    var formattedWatts: String {
+        guard let w = watts else { return "--" }
+        if abs(w) < 0.05 { return "0.0W" }
+        let sign = w > 0 ? "+" : ""
+        return "\(sign)\(String(format: "%.1f", w))W"
+    }
+}
+
 enum ProviderStatus: Equatable {
     case ok
     case needsSetup(title: String, hint: String, actionCommand: String?)
@@ -190,6 +232,8 @@ struct ToolQuotaSnapshot: Identifiable, Equatable {
     /// Extra DeepSeek API balance details
     var deepSeekBalance: DeepSeekBalanceDetail? = nil
     var deepSeekSpend: DeepSeekSpendSummary? = nil
+    /// Extra macOS System Battery telemetry
+    var batteryDetail: SystemBatteryDetail? = nil
     /// Last synced timestamp
     var updatedAt: Date
     var sourceNote: String

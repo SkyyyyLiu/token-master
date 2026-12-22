@@ -18,7 +18,11 @@ final class AppSettings: ObservableObject {
         static let agyCLIPath = "agyCLIPath"
         static let enabledProviders = "enabledProviders"
         static let providerOrder = "providerOrder"
+        static let didMigrateDefaultBattery = "didMigrateDefaultBattery"
     }
+
+    /// True on MacBooks with an internal battery; false on desktop Macs (Mac mini / Mac Studio / iMac).
+    let hasInternalBattery: Bool
 
     @Published var dockEdge: DockEdge {
         didSet { defaults.set(dockEdge.rawValue, forKey: Keys.dockEdge) }
@@ -86,7 +90,10 @@ final class AppSettings: ObservableObject {
     private let defaults: UserDefaults
 
     var orderedEnabledProviders: [ProviderID] {
-        let active = providerOrder.filter { enabledProviders.contains($0) }
+        let active = providerOrder.filter { provider in
+            if provider == .battery && !hasInternalBattery { return false }
+            return enabledProviders.contains(provider)
+        }
         return active.isEmpty ? [.antigravity, .codex] : active
     }
 
@@ -109,6 +116,7 @@ final class AppSettings: ObservableObject {
     }
 
     func setProvider(_ provider: ProviderID, enabled: Bool) {
+        if provider == .battery && !hasInternalBattery { return }
         var next = enabledProviders
         if enabled {
             next.insert(provider)
@@ -121,6 +129,8 @@ final class AppSettings: ObservableObject {
 
     private init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let detectedBattery = SystemBatteryProvider.hasInternalBattery()
+        self.hasInternalBattery = detectedBattery
         self.dockEdge = DockEdge(rawValue: defaults.string(forKey: Keys.dockEdge) ?? "") ?? .topNotch
         let savedRatio = defaults.double(forKey: Keys.sideVerticalRatio)
         self.sideVerticalRatio = savedRatio > 0 ? min(0.84, max(0.14, savedRatio)) : 0.38
@@ -151,11 +161,29 @@ final class AppSettings: ObservableObject {
         }
 
         if let rawList = defaults.stringArray(forKey: Keys.enabledProviders) {
-            let parsed = Set(rawList.compactMap { ProviderID(rawValue: $0) })
-            self.enabledProviders = parsed.isEmpty ? [.antigravity, .codex, .deepseek, .claude] : parsed
+            var parsed = Set(rawList.compactMap { ProviderID(rawValue: $0) })
+            if parsed.isEmpty {
+                parsed = [.antigravity, .codex, .deepseek, .claude]
+            }
+            // One-time migration for existing laptop users: enable System Battery at the far right by default
+            if !defaults.bool(forKey: Keys.didMigrateDefaultBattery) {
+                defaults.set(true, forKey: Keys.didMigrateDefaultBattery)
+                if detectedBattery {
+                    parsed.insert(.battery)
+                }
+            }
+            if !detectedBattery {
+                parsed.remove(.battery)
+            }
+            self.enabledProviders = parsed
         } else {
-            // Fresh install default: show all 4 primary tools except WorkBuddy
-            self.enabledProviders = [.antigravity, .codex, .deepseek, .claude]
+            // Fresh install default: show 4 primary AI tools + System Battery on laptops (auto-hidden on desktops)
+            defaults.set(true, forKey: Keys.didMigrateDefaultBattery)
+            var initial: Set<ProviderID> = [.antigravity, .codex, .deepseek, .claude]
+            if detectedBattery {
+                initial.insert(.battery)
+            }
+            self.enabledProviders = initial
         }
 
         if let data = defaults.data(forKey: Keys.workBuddyAnchor),

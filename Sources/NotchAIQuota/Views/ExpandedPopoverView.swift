@@ -188,7 +188,8 @@ struct ExpandedPopoverView: View {
                     animateFromZero: true,
                     revealToken: revealToken,
                     animationDelay: Double(staggerIndex) * 0.05,
-                    refillEvent: monitor.activeRefillEvents[snap.provider]
+                    refillEvent: monitor.activeRefillEvents[snap.provider],
+                    batteryDetail: snap.batteryDetail
                 )
                 .padding(.top, 2)
 
@@ -205,7 +206,16 @@ struct ExpandedPopoverView: View {
                         .urgentBreathing(urgency)
                         .lineLimit(1)
 
-                    if let reset = snap.primaryResetDate, snap.provider != .workbuddy {
+                    if snap.provider == .battery {
+                        HStack(spacing: 2.5) {
+                            Image(systemName: snap.batteryDetail?.powerState == .charging ? "bolt.fill" : (snap.batteryDetail?.isPluggedIn == true ? "powerplug.fill" : "clock"))
+                                .font(.system(size: 8.5, weight: .medium))
+                            Text(snap.primaryTimeText.replacingOccurrences(of: "⚡", with: ""))
+                                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                        }
+                        .foregroundStyle(low ? Color.red : .secondary)
+                    } else if let reset = snap.primaryResetDate, snap.provider != .workbuddy {
                         HStack(spacing: 2.5) {
                             Image(systemName: "clock")
                                 .font(.system(size: 8.5, weight: .medium))
@@ -252,7 +262,8 @@ struct ExpandedPopoverView: View {
                     animateFromZero: true,
                     revealToken: revealToken,
                     animationDelay: 0,
-                    refillEvent: monitor.activeRefillEvents[provider]
+                    refillEvent: monitor.activeRefillEvents[provider],
+                    batteryDetail: snap.batteryDetail
                 )
 
                 VStack(alignment: .leading, spacing: 2.5) {
@@ -260,14 +271,15 @@ struct ExpandedPopoverView: View {
                         Text(provider.displayName)
                             .font(.system(size: 14, weight: .bold))
                         if let badge = snap.planBadge {
+                            let badgeAccent = ProviderThemePalette.accentColor(for: provider, isLowQuota: low, batteryDetail: snap.batteryDetail)
                             Text(badge)
                                 .font(.system(size: 9.5, weight: .semibold))
                                 .padding(.horizontal, 5.5)
                                 .padding(.vertical, 1.5)
                                 .background(
-                                    Capsule().fill(ProviderThemePalette.accentColor(for: provider, isLowQuota: low).opacity(0.16))
+                                    Capsule().fill(badgeAccent.opacity(0.16))
                                 )
-                                .foregroundStyle(ProviderThemePalette.accentColor(for: provider, isLowQuota: low))
+                                .foregroundStyle(badgeAccent)
                         }
                     }
 
@@ -284,7 +296,12 @@ struct ExpandedPopoverView: View {
                                 .foregroundStyle(.secondary)
                         }
 
-                        if provider != .workbuddy, let reset = snap.primaryResetDate {
+                        if provider == .battery, snap.primaryTimeText != "--" {
+                            Text("· \(snap.primaryTimeText)")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(low ? Color.red : .secondary)
+                        } else if provider != .workbuddy, let reset = snap.primaryResetDate {
                             Text("· \(TimeFormatters.shortCountdown(to: reset, now: monitor.tickNow))")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .monospacedDigit()
@@ -312,7 +329,7 @@ struct ExpandedPopoverView: View {
                     }
                     .buttonStyle(.plain)
                     .pointingHandCursor()
-                    .help("打开 \(provider.displayName)")
+                    .help(provider == .battery ? "打开系统电池设置" : "打开 \(provider.displayName)")
 
                     if provider == .deepseek {
                         Button {
@@ -378,7 +395,9 @@ struct ExpandedPopoverView: View {
                 workBuddyCalibrationSection(promptHint: hint)
 
             case .ok:
-                if provider == .deepseek {
+                if provider == .battery {
+                    batteryDetailBody(snap: snap)
+                } else if provider == .deepseek {
                     if showDeepSeekEditor {
                         deepSeekConfigCard(hint: "API Key 加密保存于 macOS 系统钥匙串中。")
                     } else {
@@ -390,6 +409,107 @@ struct ExpandedPopoverView: View {
                     bucketsListCard(buckets: snap.buckets, provider: provider)
                 }
             }
+        }
+    }
+
+    // MARK: - System Battery Hardware Detail (Live Watts, Health, Cycle Count, Temp, Adapter)
+    private func batteryDetailBody(snap: ToolQuotaSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let b = snap.batteryDetail {
+                HStack(spacing: 7) {
+                    miniStatTile(
+                        title: b.powerState == .charging ? "实时充电功率" : "实时功率",
+                        value: b.formattedWatts
+                    )
+                    miniStatTile(
+                        title: "最大容量",
+                        value: b.healthPercent != nil ? "\(b.healthPercent!)%" : "--"
+                    )
+                    miniStatTile(
+                        title: "循环次数",
+                        value: b.cycleCount != nil ? "\(b.cycleCount!) 次" : "--"
+                    )
+                }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Label(batteryPowerSourceTitle(b), systemImage: batteryPowerSourceIcon(b))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(ProviderThemePalette.accentColor(for: .battery, isLowQuota: monitor.isLowQuota(snap), batteryDetail: b))
+                        Spacer()
+                        if let adapterW = b.adapterWatts, b.isPluggedIn {
+                            Text("\(adapterW)W 电源适配器")
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        } else if let volts = b.voltageVolts {
+                            Text(String(format: "%.2fV", volts))
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        if let temp = b.temperatureCelsius {
+                            Label(String(format: "电池温度 %.1f°C", temp), systemImage: "thermometer.medium")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                        if b.isLowPowerMode {
+                            Label("低电量模式已开启", systemImage: "leaf.fill")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Color(red: 1.00, green: 0.68, blue: 0.08))
+                        }
+                        if b.isSlowChargingDraining {
+                            Label("负载高于输入功率，电量缓慢下降", systemImage: "exclamationmark.triangle.fill")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.orange)
+                        }
+                    }
+
+                    if b.temperatureCelsius == nil && !b.isLowPowerMode && !b.isSlowChargingDraining {
+                        Text(batteryFootnote(b))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(innerGlassTile(cornerRadius: 13, isLow: false))
+            }
+        }
+    }
+
+    private func batteryPowerSourceTitle(_ b: SystemBatteryDetail) -> String {
+        switch b.powerState {
+        case .charging:
+            return b.isSlowChargingDraining ? "电源已接入（慢充）" : "正在通过电源充电"
+        case .chargedFull:
+            return "已充满 · 电源适配器供电"
+        case .acPaused:
+            return "电源适配器直供 · 已暂停充电"
+        case .discharging:
+            return "内置电池供电"
+        }
+    }
+
+    private func batteryPowerSourceIcon(_ b: SystemBatteryDetail) -> String {
+        switch b.powerState {
+        case .charging: return "bolt.fill"
+        case .chargedFull, .acPaused: return "powerplug.fill"
+        case .discharging: return "battery.75percent"
+        }
+    }
+
+    private func batteryFootnote(_ b: SystemBatteryDetail) -> String {
+        switch b.powerState {
+        case .charging:
+            return "插拔电源时实时响应，无需轮询等待。"
+        case .acPaused:
+            return "macOS 优化电池充电或限充保护已生效，不会过充电池。"
+        case .chargedFull:
+            return "当前直接由电源供电，电池处于满电保护状态。"
+        case .discharging:
+            return "基于 macOS IOKit 实时功耗采样动态估算剩余待机时长。"
         }
     }
 

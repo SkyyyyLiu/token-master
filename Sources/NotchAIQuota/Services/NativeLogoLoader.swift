@@ -69,6 +69,9 @@ final class NativeLogoLoader {
                 "/Applications/WorkBuddy.app/Contents/Resources/icon.icns"
             ]) ?? appIcon(at: "/Applications/WorkBuddy.app")
             loaded = raw.flatMap { Self.smoothDownsample($0, targetPixels: 128, trimNormalizedInset: 0.0) }
+
+        case .battery:
+            loaded = nil
         }
 
         if let img = loaded {

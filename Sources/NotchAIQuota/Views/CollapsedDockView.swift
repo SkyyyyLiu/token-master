@@ -176,10 +176,10 @@ struct CollapsedDockView: View {
                         let urgency = monitor.lowQuotaUrgency(snap)
                         let low = urgency > 0
                         Circle()
-                            .fill(ProviderThemePalette.accentColor(for: p, isLowQuota: low))
+                            .fill(ProviderThemePalette.accentColor(for: p, isLowQuota: low, batteryDetail: snap.batteryDetail))
                             .frame(width: 5, height: 5)
                             .shadow(
-                                color: ProviderThemePalette.accentColor(for: p, isLowQuota: low).opacity(low ? 0.95 : 0.45),
+                                color: ProviderThemePalette.accentColor(for: p, isLowQuota: low, batteryDetail: snap.batteryDetail).opacity(low ? 0.95 : 0.45),
                                 radius: low ? 3.5 : 1.5
                             )
                             .urgentBreathing(urgency)
@@ -291,7 +291,8 @@ struct CollapsedDockView: View {
                     diameter: 38,
                     lineWidth: 4.3,
                     showLogoInside: true,
-                    refillEvent: refill
+                    refillEvent: refill,
+                    batteryDetail: snap.batteryDetail
                 )
 
                 Text(refill != nil ? refill!.message : snap.primaryValueText)
@@ -468,7 +469,8 @@ struct CollapsedDockView: View {
                     diameter: ringDiameter,
                     lineWidth: ringLineWidth,
                     showLogoInside: false,
-                    refillEvent: refill
+                    refillEvent: refill,
+                    batteryDetail: snap.batteryDetail
                 )
 
                 if settings.collapsedStyle == .twoLine && !compact && provider != .deepseek {

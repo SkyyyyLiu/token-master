@@ -2,7 +2,7 @@ import SwiftUI
 
 enum ProviderThemePalette {
     /// Apple-style silk analogous gradient colors (zero-seam 45° spatial gradient)
-    static func silkColors(for provider: ProviderID, isLowQuota: Bool) -> [Color] {
+    static func silkColors(for provider: ProviderID, isLowQuota: Bool, batteryDetail: SystemBatteryDetail? = nil) -> [Color] {
         if isLowQuota {
             return [
                 Color(red: 1.00, green: 0.44, blue: 0.38), // Coral bright red
@@ -46,13 +46,36 @@ enum ProviderThemePalette {
                 Color(red: 0.00, green: 0.82, blue: 0.56), // Vivid emerald
                 Color(red: 0.00, green: 0.62, blue: 0.42)  // Deep jade
             ]
+        case .battery:
+            if let detail = batteryDetail, detail.isWarningAmber {
+                // Apple Low Power Mode / 11%-20% amber-gold gradient
+                return [
+                    Color(red: 1.00, green: 0.86, blue: 0.22), // Sunlit yellow
+                    Color(red: 1.00, green: 0.68, blue: 0.08), // Apple amber
+                    Color(red: 0.92, green: 0.50, blue: 0.02)  // Warm tangerine
+                ]
+            }
+            if let detail = batteryDetail, detail.powerState == .charging {
+                // Vivid electric Apple charging green
+                return [
+                    Color(red: 0.48, green: 1.00, blue: 0.56), // Electric lime-mint
+                    Color(red: 0.19, green: 0.86, blue: 0.36), // Apple charging green
+                    Color(red: 0.08, green: 0.68, blue: 0.28)  // Deep leaf green
+                ]
+            }
+            // Healthy Apple battery green
+            return [
+                Color(red: 0.38, green: 0.92, blue: 0.48), // Fresh Apple green
+                Color(red: 0.19, green: 0.82, blue: 0.35), // System green
+                Color(red: 0.11, green: 0.64, blue: 0.28)  // Forest green
+            ]
         }
     }
 
     /// 45° continuous spatial gradient — mathematically seam-free at every angle including 100% full rings
-    static func ringLinearGradient(for provider: ProviderID, isLowQuota: Bool) -> LinearGradient {
+    static func ringLinearGradient(for provider: ProviderID, isLowQuota: Bool, batteryDetail: SystemBatteryDetail? = nil) -> LinearGradient {
         LinearGradient(
-            colors: silkColors(for: provider, isLowQuota: isLowQuota),
+            colors: silkColors(for: provider, isLowQuota: isLowQuota, batteryDetail: batteryDetail),
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -82,7 +105,7 @@ enum ProviderThemePalette {
         )
     }
 
-    static func accentColor(for provider: ProviderID, isLowQuota: Bool) -> Color {
+    static func accentColor(for provider: ProviderID, isLowQuota: Bool, batteryDetail: SystemBatteryDetail? = nil) -> Color {
         if isLowQuota { return Color(red: 1.00, green: 0.23, blue: 0.19) }
         switch provider {
         case .antigravity: return Color(red: 0.26, green: 0.52, blue: 0.96)
@@ -90,6 +113,11 @@ enum ProviderThemePalette {
         case .deepseek: return Color(red: 0.08, green: 0.62, blue: 0.96)
         case .claude: return Color(red: 0.87, green: 0.48, blue: 0.34)
         case .workbuddy: return Color(red: 0.00, green: 0.78, blue: 0.54)
+        case .battery:
+            if let detail = batteryDetail, detail.isWarningAmber {
+                return Color(red: 1.00, green: 0.68, blue: 0.08)
+            }
+            return Color(red: 0.19, green: 0.82, blue: 0.35)
         }
     }
 }
@@ -156,6 +184,7 @@ struct ActivityRingView: View {
     var revealToken: Int = 0
     var animationDelay: Double = 0
     var refillEvent: QuotaRefillEvent? = nil
+    var batteryDetail: SystemBatteryDetail? = nil
 
     private var effectiveUrgency: Double {
         if lowQuotaUrgency > 0 { return lowQuotaUrgency }
@@ -210,7 +239,7 @@ struct ActivityRingView: View {
                 } else {
                     activeRingBody
                         .shadow(
-                            color: ProviderThemePalette.accentColor(for: provider, isLowQuota: isLowQuota)
+                            color: ProviderThemePalette.accentColor(for: provider, isLowQuota: isLowQuota, batteryDetail: batteryDetail)
                                 .opacity(isRefillAnimating ? 0.85 : (colorScheme == .dark ? 0.32 : 0.18)),
                             radius: isRefillAnimating ? lineWidth * 1.15 : lineWidth * 0.45,
                             x: 0,
@@ -219,7 +248,9 @@ struct ActivityRingView: View {
                 }
             }
 
-            if showLogoInside {
+            if provider == .battery {
+                batteryCenterGlyph
+            } else if showLogoInside {
                 NativeAppLogoView(provider: provider, size: diameter * 0.54)
             }
         }
@@ -284,10 +315,48 @@ struct ActivityRingView: View {
                 .trim(from: 0, to: displayedFraction)
                 .rotation(.degrees(-90))
                 .stroke(
-                    ProviderThemePalette.ringLinearGradient(for: provider, isLowQuota: isLowQuota),
+                    ProviderThemePalette.ringLinearGradient(for: provider, isLowQuota: isLowQuota, batteryDetail: batteryDetail),
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .padding(lineWidth / 2.0)
+        }
+    }
+
+    @ViewBuilder
+    private var batteryCenterGlyph: some View {
+        let accent = ProviderThemePalette.accentColor(for: .battery, isLowQuota: isLowQuota, batteryDetail: batteryDetail)
+        if let detail = batteryDetail {
+            switch detail.powerState {
+            case .charging:
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: diameter * (showLogoInside ? 0.42 : 0.44), weight: .bold))
+                    .foregroundStyle(accent)
+                    .shadow(color: accent.opacity(0.55), radius: 2.5)
+            case .chargedFull, .acPaused:
+                Image(systemName: "powerplug.fill")
+                    .font(.system(size: diameter * (showLogoInside ? 0.36 : 0.37), weight: .semibold))
+                    .foregroundStyle(accent)
+            case .discharging:
+                if showLogoInside {
+                    Image(systemName: dischargingBatterySymbol(for: detail.percentage))
+                        .font(.system(size: diameter * 0.38, weight: .semibold))
+                        .foregroundStyle(accent)
+                }
+            }
+        } else if showLogoInside {
+            Image(systemName: "battery.100percent")
+                .font(.system(size: diameter * 0.38, weight: .semibold))
+                .foregroundStyle(accent)
+        }
+    }
+
+    private func dischargingBatterySymbol(for percent: Int) -> String {
+        switch percent {
+        case 85...100: return "battery.100percent"
+        case 60..<85: return "battery.75percent"
+        case 35..<60: return "battery.50percent"
+        case 11..<35: return "battery.25percent"
+        default: return "battery.0percent"
         }
     }
 

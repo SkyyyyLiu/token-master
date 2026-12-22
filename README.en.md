@@ -22,7 +22,14 @@
 
 When juggling **Antigravity, Codex, Claude, DeepSeek API, and WorkBuddy** every day, switching windows just to check remaining quotas and 5-hour / weekly reset timers constantly breaks flow.
 
-**Token Master** is a lightweight, 100% native SwiftUI + AppKit floating overlay for macOS. It reads live hardware notch and menu bar geometry from `NSScreen` so its frosted-glass dual wings sit pixel-aligned beside any MacBook notch without overlapping windows below—or drag it to the left/right screen edge to tuck into a minimal curved frosted ear tab that glides open on hover.
+**Token Master** is a lightweight, 100% native SwiftUI + AppKit floating overlay for macOS. It reads live hardware notch and menu bar geometry from `NSScreen` so its frosted-glass dual wings sit pixel-aligned beside any MacBook notch without overlapping windows below—and starting in **v1.1.0**, includes a native **macOS System Battery Ring** (auto-enabled on the far right on MacBooks, auto-hidden on desktop Macs) so you can even retire the stock menu bar battery icon.
+
+<p align="center">
+  <img src="docs/images/hourglass-matrix.gif" width="240" alt="Token Master Matrix Binary Hourglass Animation" />
+</p>
+<p align="center">
+  <sub>Matrix Binary Code Hourglass Motion · <a href="docs/hourglass-animation.html">Interactive HTML Source</a></sub>
+</p>
 
 ---
 
@@ -57,6 +64,7 @@ For deeper visual and engineering rationale, see [docs/DESIGN.md](docs/DESIGN.md
      | **DeepSeek** | Official blue whale emblem | Ice cyan → deep sapphire | Pure currency balance (CNY/USD) + 24h spend sparkline |
      | **Claude** | Local `Claude.app` or official sunburst | Warm apricot → terracotta orange | 5h / 7-day remaining % + reset countdown |
      | **WorkBuddy** | Local `WorkBuddy.app` emerald cat | Fresh mint → emerald green | Remaining credits + local session deduction (hidden by default) |
+     | **System Battery** *(v1.1.0)* | Native IOKit telemetry (charging bolt `⚡` / AC plug `🔌`) | Apple green (amber in LPM / ≤20%, red pulse ≤10%) | Battery % + remaining/charge ETA + live watts (W), health & cycles |
 3. **Expressive Micro-Animations**
    - **Sweep-from-Zero Reveal**: Every time you open or switch a detail card, rings and progress bars smoothly charge from `0` to the live remaining value;
    - **Progressive-Frequency Red Breathing Alert**: When percentage tools drop below `< 10%`, DeepSeek `< 10`, or WorkBuddy `< 100 credits`, a red breathing pulse activates—gentle right below the threshold (`2.6s`/cycle) and progressively faster toward `0` (capped at `0.9s`/cycle);
@@ -85,12 +93,12 @@ For deeper visual and engineering rationale, see [docs/DESIGN.md](docs/DESIGN.md
 
 Not familiar with the command line? You can install and open Token Master completely via mouse clicks:
 
-1. Download the latest `Token-Master-v1.0.0-arm64.zip` from the [**Releases page**](https://github.com/SkyyyyLiu/token-master/releases/latest) (Apple Silicon M1/M2/M3/M4 Macs, macOS 14.0+);
+1. Download the latest `Token-Master-v1.1.0-arm64.zip` from the [**Releases page**](https://github.com/SkyyyyLiu/token-master/releases/latest) (Apple Silicon M1/M2/M3/M4 Macs, macOS 14.0+);
 2. **Double-click** the `.zip` file in Finder to unzip it, then drag **`Token Master.app`** into your **Applications** folder;
 3. Double-click `Token Master` to launch:
    - Because this personal open-source app is not Apple-notarized, macOS will show a security prompt on first launch ("Apple could not verify..."). Click **Done** or **Cancel**;
    - Open **System Settings → Privacy & Security**, scroll down to the **Security** section near the bottom, and click **Open Anyway** next to `"Token Master"` (confirm with Touch ID or password). It will launch normally from then on!
-4. On first launch, **Antigravity, Codex, DeepSeek, and Claude** are shown by default (WorkBuddy is hidden by default). Click the ⚙️ button in the panel to toggle providers, change docking, or enable **Launch at Login**.
+4. On first launch, **Antigravity, Codex, DeepSeek, Claude**, and **System Battery** (auto-enabled on the far right on MacBooks, auto-hidden on desktop Macs; WorkBuddy hidden by default) are displayed. Click ⚙️ to customize items, docking, or **Launch at Login**.
 
 > **Optional Terminal Fallback (Only if macOS says `"Token Master" is damaged and can't be opened`)**
 > On some macOS versions, downloaded unnotarized archives carry a quarantine flag that triggers a false "damaged" alert. Press `⌘ Command + Space`, type **Terminal**, press Return, and run this single line:
@@ -126,6 +134,7 @@ Token Master is strictly **100% local-first, read-only, and zero-telemetry**:
 | **WorkBuddy** | Read-only query on local `~/.workbuddy/workbuddy.db` (`session_usage`) | **No CLI needed · UI Setting**: Hidden by default; enable in Settings and enter your starting credit anchor |
 | **Antigravity** | Official CLI `agy usage --json` | If `agy` is not yet installed, open **Terminal** (`⌘+Space` → `Terminal`) and run: `curl -fsSL https://antigravity.google/cli/install.sh \| bash` to reuse your existing login |
 | **Claude** | Official Claude Code `statusLine` JSON hook | Open the Claude detail card to one-click copy the bridge script and add `statusLine` to `~/.claude/settings.json` |
+| **System Battery** | Native read-only `IOKit` (`IOPSCopyPowerSourcesInfo` + `AppleSmartBattery`) event observer | **No CLI needed · Plug & Play**: Auto-enabled at the far right on MacBooks with instant plug/unplug updates; auto-hidden on desktop Macs |
 
 > **⚠️ Disclaimer Regarding WorkBuddy Credit Display**
 > WorkBuddy uses a credit-based billing model and currently provides no public API or CLI to query live total account credits, nor does its desktop client persist total account balance locally. Token Master therefore estimates WorkBuddy credits by subtracting local database session usage from a user-entered initial credit anchor. Whenever monthly plans refresh, bonus credits are claimed, top-ups are purchased, or credits are spent on other devices/web, the local estimate will drift. **WorkBuddy credits shown in Token Master are for daily consumption trend reference only and do not accurately or completely reflect your real remaining account credits. Always refer to WorkBuddy's official client (`Settings → Plan & Credits`) or billing portal for exact balances.**

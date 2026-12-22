@@ -22,7 +22,14 @@
 
 同时使用 **Antigravity、Codex、Claude、DeepSeek API、WorkBuddy** 等多个 AI 工具时，最烦人的就是频繁切窗口查剩余额度和 5 小时 / 每周重置时间。
 
-**Token Master** 是一款纯原生 SwiftUI + AppKit 打造的 macOS 轻量桌面悬浮工具：它能实时读取硬件刘海与菜单栏几何参数，自动适配不同型号 MacBook 的刘海尺寸并严丝合缝贴齐菜单栏下沿（绝不压住下方浏览器边框），也能随手拖到屏幕左/右边缘收缩成一枚优雅的弧形磨砂耳翼，在不打扰工作流的前提下，让你用余光就能掌控所有 AI 工具的余量与重置倒计时。
+**Token Master** 是一款纯原生 SwiftUI + AppKit 打造的 macOS 轻量桌面悬浮工具：它能实时读取硬件刘海与菜单栏几何参数，自动适配不同型号 MacBook 的刘海尺寸并严丝合缝贴齐菜单栏下沿（绝不压住下方浏览器边框），并在 **v1.1.0** 新增了原生 **macOS 系统电量圆环**（笔记本默认开启并排在最右侧，台式机自动隐藏），让你连系统自带电池图标都可以收起来，用余光就能掌控所有 AI 工具余量与电脑电量。
+
+<p align="center">
+  <img src="docs/images/hourglass-matrix.gif" width="240" alt="Token Master Matrix Binary Hourglass Animation" />
+</p>
+<p align="center">
+  <sub>Matrix 二进制代码流沙瓶动效 · <a href="docs/hourglass-animation.html">交互式 HTML 源码</a></sub>
+</p>
 
 ---
 
@@ -57,6 +64,7 @@
      | **DeepSeek** | 官方正版蓝色小鲸鱼 | 晴空冰青 → 深海宝石蓝 | 纯货币余额（CNY/USD）+ 24h 自动消耗柱状图 |
      | **Claude** | 本地 `Claude.app` 或官方暖橙放射星芒 | 琥珀暖杏 → 陶土焦糖橙 | 5h / 7 天窗口百分比 + 重置倒计时 |
      | **WorkBuddy** | 本地 `WorkBuddy.app` 原生翡翠绿小猫 | 清透薄荷 → 翡翠祖母绿 | 剩余积分 + 本地数据库自动扣减（默认隐藏） |
+     | **系统电量** *(v1.1.0)* | 原生 IOKit 实时监测（充电闪电 `⚡` / 电源插头 `🔌`） | 苹果绿（低电模式/≤20% 变黄，≤10% 呼吸红） | 电量百分比 + 预估待机/充满 + 实时功率(W)/健康度/循环次数 |
 3. **有生命力的微交互动效**
    - **充能绘制动画**：每次点开或切换工具详情时，圆环与进度横条从 `0` 按苹果缓出曲线丝滑充能至当前余量；
    - **渐变变速呼吸红线预警**：当百分比工具 `< 10%`、DeepSeek `< 10` 或 WorkBuddy `< 100 分` 时开启红色正弦呼吸灯——刚跌破红线时舒缓（`2.6s`/周期），越接近 `0` 呼吸越快（最快封顶 `0.9s`/周期）；
@@ -85,12 +93,12 @@
 
 不会命令行也没关系，直接按以下 4 步鼠标点击即可完成安装：
 
-1. 前往本仓库 [**Releases 页面**](https://github.com/SkyyyyLiu/token-master/releases/latest) 下载最新压缩包 `Token-Master-v1.0.0-arm64.zip`（适用于 Apple Silicon M1/M2/M3/M4 系列 Mac，macOS 14.0+）；
+1. 前往本仓库 [**Releases 页面**](https://github.com/SkyyyyLiu/token-master/releases/latest) 下载最新压缩包 `Token-Master-v1.1.0-arm64.zip`（适用于 Apple Silicon M1/M2/M3/M4 系列 Mac，macOS 14.0+）；
 2. 在「访达（Finder）」中**双击**下载好的 `.zip` 文件解压，将里面的 **`Token Master.app`** 直接拖进左侧边栏的 **「应用程序（Applications）」** 文件夹；
 3. 双击打开 `Token Master`：
    - 由于个人开源软件未经 Apple 付费公证，macOS 首次启动会弹窗提示「无法验证开发者 / Apple 无法检查是否包含恶意软件」，此时点 **「完成」** 或 **「取消」** 关闭弹窗；
    - 打开苹果电脑的 **「系统设置（System Settings）」→「隐私与安全性（Privacy & Security）」**，向下滚动到最底部的「安全性」区域，会看到关于 `"Token Master"` 的提示，点击旁边的 **「仍要打开（Open Anyway）」** 并验证指纹/密码即可正常启动！
-4. 首次运行默认展示 **Antigravity、Codex、DeepSeek、Claude** 四个工具（WorkBuddy 默认隐藏），点击胶囊右上角 ⚙️ 设置即可自由勾选开关、调整显示位置或开启「开机自启」。
+4. 首次运行默认展示 **Antigravity、Codex、DeepSeek、Claude** 以及最右侧的 **系统电量**（仅 MacBook 笔记本自动开启，Mac mini / Mac Studio / iMac 等台式机自动隐藏；WorkBuddy 默认隐藏），点击胶囊右上角 ⚙️ 设置即可自由勾选开关、调整显示位置或开启「开机自启」。
 
 > **备选命令行放行（仅当系统提示「文件已损坏，无法打开」时使用）**
 > 个别 macOS 版本下载未公证压缩包时会附加隔离标记并误报「已损坏」。此时按下 `⌘ Command + Space` 打开聚焦搜索，输入 **「终端」** 回车打开，粘贴下面这一行再回车即可解除隔离标记并正常打开：
@@ -126,6 +134,7 @@ Token Master 坚持 **100% 本地优先、只读安全、零隐私上传** 原�
 | **WorkBuddy** | 只读查询本地 `~/.workbuddy/workbuddy.db`（`session_usage`） | **免命令行 · 界面设置**：默认隐藏，在设置中勾选开启并填入当前剩余积分锚点即可 |
 | **Antigravity** | 调用官方 CLI `agy usage --json` | 若尚未安装 `agy`，按 `⌘+Space` 打开「终端」粘贴官方一键安装命令：`curl -fsSL https://antigravity.google/cli/install.sh \| bash` 即可自动复用登录态 |
 | **Claude** | 读取 Claude Code 官方 `statusLine` JSON 钩子输出 | 点开 Claude 详情卡一键复制桥接脚本，在 `~/.claude/settings.json` 中配置 `statusLine` 即可全自动同步 |
+| **系统电量** | 原生只读 `IOKit`（`IOPSCopyPowerSourcesInfo` + `AppleSmartBattery`）事件监听 | **免命令行 · 开箱即用**：MacBook 自动开启并默认排在最右，插拔电源毫秒级响应；无内置电池的台式机自动隐藏 |
 
 > **⚠️ 关于 WorkBuddy 积分显示的说明（免责声明）**
 > WorkBuddy 采用积分制，目前官方未开放可用于实时查询账户总余额的公开 API 或 CLI 接口，且客户端不会在本地落盘账户总剩余积分。因此本工具对 WorkBuddy 的实现方式为「用户手动填入初始剩余积分锚点 + 读取本地数据库会话消耗进行扣减估算」——当套餐每月刷新、领取平台奖励积分、充值加购、或在其它设备/网页端消耗积分时，本地估算值会产生偏差。**Token Master 中的 WorkBuddy 积分仅作日常消耗趋势参考，不能准确、完整地反映账户实际剩余积分；准确余额请以 WorkBuddy 客户端「设置 → 套餐与积分」或官网账单为准。**

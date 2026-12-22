@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Token Master — Blown-Glass Hourglass Animation</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    canvas { display: block; }
+  </style>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="w-full max-w-[560px] mx-auto py-1 space-y-2.5">
+    <!-- Main 60fps Blown-Glass Matrix Code Stage -->
+    <div class="relative w-full flex justify-center rounded-2xl overflow-hidden border border-[var(--card-border)]" style="background: radial-gradient(circle at 50% 46%, #09261b 0%, #071116 56%, #04070b 100%);">
+      <canvas id="stage" width="560" height="380" class="w-full h-auto max-h-[380px]"></canvas>
+      <!-- Subtle phase pill -->
+      <div class="absolute top-2.5 left-3 flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium" style="background: rgba(12, 36, 24, 0.55); backdrop-filter: blur(10px); color: rgba(205, 255, 224, 0.90); border: 1px solid rgba(52, 255, 140, 0.24);">
+        <span id="phaseDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        <span id="phaseLabel">代码流沙中 · 上腔 2 枚徽章显露</span>
+      </div>
+      <!-- Subtle fill readout -->
+      <div id="pctReadout" class="absolute top-2.5 right-3 px-2.5 py-1 rounded-full text-xs font-mono tabular-nums" style="background: rgba(12, 36, 24, 0.55); backdrop-filter: blur(10px); color: rgba(155, 255, 198, 0.88); border: 1px solid rgba(52, 255, 140, 0.24);">
+        100%
+      </div>
+    </div>
+
+    <!-- Single Compact Control Row -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+      <div class="flex items-center gap-1.5">
+        <button id="btnPlay" class="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:opacity-85 cursor-pointer font-medium">
+          暂停
+        </button>
+        <button id="btnFlip" class="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:opacity-85 cursor-pointer font-medium">
+          立即翻转
+        </button>
+        <button id="btnSpeed" class="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:opacity-85 cursor-pointer font-mono tabular-nums">
+          1.0×
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-[var(--muted-foreground)] hidden sm:inline">Matrix 二进制代码流 · 2 ↔ 3 枚徽章循环</span>
+        <button id="btnRecord" class="px-2.5 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer font-medium">
+          录制视频
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = 560;
+    const H = 380;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.scale(dpr, dpr);
+
+    const CX = W / 2;
+    const CY = H / 2;
+    const HALF_H = 152;   // Matches Token Master app icon blown-glass proportion
+    const MAX_R = 98;     // Generous rounded shoulders
+    const NECK_R = 11.5;  // Smooth optical glass pinch
+
+    // ---------------------------------------------------------
+    // 1. Exact App-Icon Blown-Glass Silhouette (C1-Continuous Cubic Bézier)
+    //    Zero pedestal, zero weird lip rings, zero piecewise kinks!
+    // ---------------------------------------------------------
+    function traceGlassContour(c, inset = 0) {
+      const h = HALF_H - inset;
+      const sx = (MAX_R - inset) / MAX_R;
+      const sy = h / HALF_H;
+      const nx = Math.max(5.5, NECK_R - inset * 0.45);
+
+      c.beginPath();
+      // Start top center -> right top shoulder -> right waist -> right lower belly -> bottom center
+      c.moveTo(0, -h);
+      c.bezierCurveTo(64 * sx, -h, 98 * sx, -142 * sy, 98 * sx, -102 * sy);
+      c.bezierCurveTo(98 * sx, -52 * sy, 21 * sx, -26 * sy, nx, 0);
+      c.bezierCurveTo(21 * sx, 26 * sy, 98 * sx, 52 * sy, 98 * sx, 102 * sy);
+      c.bezierCurveTo(98 * sx, 142 * sy, 64 * sx, h, 0, h);
+      // Mirror bottom center -> left lower belly -> left waist -> left top shoulder -> top center
+      c.bezierCurveTo(-64 * sx, h, -98 * sx, 142 * sy, -98 * sx, 102 * sy);
+      c.bezierCurveTo(-98 * sx, 52 * sy, -21 * sx, 26 * sy, -nx, 0);
+      c.bezierCurveTo(-21 * sx, -26 * sy, -98 * sx, -52 * sy, -98 * sx, -102 * sy);
+      c.bezierCurveTo(-98 * sx, -142 * sy, -64 * sx, -h, 0, -h);
+      c.closePath();
+    }
+
+    // Precompute exact inner chamber half-width lookup table from the exact cubic Bézier segments
+    const INNER_INSET = 4.5;
+    const INNER_H = HALF_H - INNER_INSET;
+    const LUT_N = 320;
+    const widthLUT = new Float32Array(LUT_N + 1);
+    (() => {
+      const sx = (MAX_R - INNER_INSET) / MAX_R;
+      const sy = INNER_H / HALF_H;
+      const nx = Math.max(5.5, NECK_R - INNER_INSET * 0.45);
+
+      function cubic(p0, p1, p2, p3, t) {
+        const mt = 1 - t;
+        return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3;
+      }
+
+      // Sample upper-right 2 Bézier segments densely (symmetric for lower half)
+      const pts = [];
+      for (let i = 0; i <= 200; i++) {
+        const t = i / 200;
+        pts.push({
+          x: cubic(0, 64 * sx, 98 * sx, 98 * sx, t),
+          y: cubic(-INNER_H, -INNER_H, -142 * sy, -102 * sy, t)
+        });
+      }
+      for (let i = 1; i <= 200; i++) {
+        const t = i / 200;
+        pts.push({
+          x: cubic(98 * sx, 98 * sx, 21 * sx, nx, t),
+          y: cubic(-102 * sy, -52 * sy, -26 * sy, 0, t)
+        });
+      }
+
+      for (let k = 0; k <= LUT_N; k++) {
+        const targetY = -INNER_H + (INNER_H * k) / LUT_N; // -INNER_H .. 0
+        // Find bracket in monotonically increasing pts.y
+        let lo = 0, hi = pts.length - 1;
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if (pts[mid].y <= targetY) lo = mid;
+          else hi = mid;
+        }
+        const a = pts[lo], b = pts[hi];
+        const frac = b.y === a.y ? 0 : (targetY - a.y) / (b.y - a.y);
+        widthLUT[k] = a.x + (b.x - a.x) * frac;
+      }
+    })();
+
+    function innerHalfWidth(y) {
+      const ay = Math.abs(y);
+      if (ay >= INNER_H) return 0;
+      const pos = ((INNER_H - ay) / INNER_H) * LUT_N;
+      const idx = Math.min(LUT_N - 1, Math.max(0, Math.floor(pos)));
+      const frac = pos - idx;
+      return widthLUT[idx] + (widthLUT[idx + 1] - widthLUT[idx]) * frac;
+    }
+
+    // ---------------------------------------------------------
+    // 2. Sand Surface Profiles (Funnel Drain + Repose Cone)
+    // ---------------------------------------------------------
+    function topSandSurfaceY(x, fillAmt) {
+      if (fillAmt <= 0.002) return -4;
+      // Upper sand starts around y = -104 (just like app icon!) and drains down to neck y = -8
+      const baseLevel = -8 - Math.pow(fillAmt, 0.72) * 96;
+      const wallR = Math.max(12, innerHalfWidth(baseLevel));
+      const nx = Math.min(1, Math.abs(x) / wallR);
+      // Organic funnel crater dipping toward the glass neck while draining
+      const funnelDepth = (14 + 22 * Math.sin(fillAmt * Math.PI)) * Math.pow(fillAmt, 0.45);
+      const crater = funnelDepth * Math.pow(1 - nx, 1.9);
+      return Math.min(-5, baseLevel + crater);
+    }
+
+    function botSandSurfaceY(x, botFill) {
+      if (botFill <= 0.002) return INNER_H + 8;
+      // Lower sand climbs from floor (INNER_H) up to ~y = +66 with a sculpted central sand cone
+      const wallBaseY = INNER_H - 3 - Math.pow(botFill, 0.78) * 76;
+      const wallR = Math.max(14, innerHalfWidth(wallBaseY));
+      const nx = Math.min(1, Math.abs(x) / wallR);
+      const peakHeight = (20 + 28 * Math.pow(botFill, 0.58)) * (1 - 0.16 * botFill);
+      const cone = peakHeight * Math.pow(Math.max(0, 1 - nx * 1.04), 1.38);
+      return Math.max(26, wallBaseY - cone);
+    }
+
+    // ---------------------------------------------------------
+    // 3. Authentic High-Resolution 3D AI Brand Logos
+    // ---------------------------------------------------------
+    const dsImg = new Image();
+    dsImg.src = "data:image/png;base64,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";
+    const claudeImg = new Image();
+    claudeImg.src = "data:image/png;base64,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";
+
+    // Authentic OpenAI / ChatGPT official 24x24 SVG blossom path
+    const OPENAI_PATH = new Path2D(
+      "M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"
+    );
+
+    function drawGeminiCharm(c, r) {
+      c.save();
+      c.shadowColor = 'rgba(72, 148, 255, 0.55)';
+      c.shadowBlur = 12;
+      c.shadowOffsetY = 3;
+
+      // Sculpted 4-point Gemini diamond star (matches app-icon.png proportions)
+      const star = () => {
+        c.beginPath();
+        c.moveTo(0, -r);
+        c.bezierCurveTo(r * 0.14, -r * 0.28, r * 0.28, -r * 0.14, r, 0);
+        c.bezierCurveTo(r * 0.28, r * 0.14, r * 0.14, r * 0.28, 0, r);
+        c.bezierCurveTo(-r * 0.14, r * 0.28, -r * 0.28, r * 0.14, -r, 0);
+        c.bezierCurveTo(-r * 0.28, -r * 0.14, -r * 0.14, -r * 0.28, 0, -r);
+        c.closePath();
+      };
+
+      const grad = c.createLinearGradient(-r * 0.85, -r * 0.85, r * 0.85, r * 0.85);
+      grad.addColorStop(0.0, '#72F0FF');
+      grad.addColorStop(0.42, '#4BA6FF');
+      grad.addColorStop(0.75, '#7279FF');
+      grad.addColorStop(1.0, '#A26BFF');
+      star();
+      c.fillStyle = grad;
+      c.fill();
+
+      // 3D crystal bevel rim + internal glossy highlight
+      c.shadowColor = 'transparent';
+      c.lineWidth = 1.6;
+      c.strokeStyle = 'rgba(230, 248, 255, 0.78)';
+      c.stroke();
+
+      c.save();
+      star();
+      c.clip();
+      const spec = c.createRadialGradient(-r * 0.28, -r * 0.30, 1, -r * 0.12, -r * 0.16, r * 0.85);
+      spec.addColorStop(0, 'rgba(255,255,255,0.72)');
+      spec.addColorStop(0.45, 'rgba(255,255,255,0.14)');
+      spec.addColorStop(1, 'rgba(40,30,110,0.18)');
+      c.fillStyle = spec;
+      c.fillRect(-r, -r, r * 2, r * 2);
+      c.restore();
+      c.restore();
+    }
+
+    function drawChatGPTCharm(c, r) {
+      c.save();
+      const scale = (r * 2.02) / 24;
+      c.scale(scale, scale);
+      c.translate(-12, -12);
+
+      // Subtle 3D silver-glass extrusion drop shadow
+      c.shadowColor = 'rgba(30, 22, 68, 0.45)';
+      c.shadowBlur = 5;
+      c.shadowOffsetY = 1.5;
+
+      // Metallic silver-white 3D gradient (just like app-icon.png)
+      const grad = c.createLinearGradient(2, 2, 22, 22);
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.45, '#E4EAF6');
+      grad.addColorStop(0.85, '#B8C4DC');
+      grad.addColorStop(1, '#DCE4F6');
+      c.fillStyle = grad;
+      c.fill(OPENAI_PATH);
+
+      c.shadowColor = 'transparent';
+      c.lineWidth = 0.55;
+      c.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      c.stroke(OPENAI_PATH);
+      c.restore();
+    }
+
+    function drawDeepSeekCharm(c, r) {
+      c.save();
+      c.shadowColor = 'rgba(46, 108, 255, 0.52)';
+      c.shadowBlur = 12;
+      c.shadowOffsetY = 3;
+
+      if (dsImg.complete && dsImg.naturalWidth > 0) {
+        const size = r * 2.25;
+        c.drawImage(dsImg, -size / 2, -size / 2, size, size);
+        // Subtle 3D glossy crystal sheen overlaid on the official whale
+        c.globalCompositeOperation = 'source-atop';
+        const sheen = c.createLinearGradient(-r, -r, r, r);
+        sheen.addColorStop(0, 'rgba(180, 238, 255, 0.42)');
+        sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.05)');
+        sheen.addColorStop(1, 'rgba(18, 34, 130, 0.25)');
+        c.fillStyle = sheen;
+        c.fillRect(-size / 2, -size / 2, size, size);
+      }
+      c.restore();
+    }
+
+    function drawWorkBuddyCharm(c, r) {
+      // Exact translucent emerald-mint glass cat from app-icon.png
+      c.save();
+      c.shadowColor = 'rgba(16, 218, 152, 0.52)';
+      c.shadowBlur = 12;
+      c.shadowOffsetY = 3;
+
+      const catPath = () => {
+        c.beginPath();
+        // Rounded square cat head with two cute soft ears at top-left & top-right
+        c.moveTo(-r * 0.78, -r * 0.24);
+        c.quadraticCurveTo(-r * 0.86, -r * 0.82, -r * 0.62, -r * 0.90);
+        c.quadraticCurveTo(-r * 0.42, -r * 0.94, -r * 0.22, -r * 0.64);
+        c.quadraticCurveTo(0, -r * 0.68, r * 0.22, -r * 0.64);
+        c.quadraticCurveTo(r * 0.42, -r * 0.94, r * 0.62, -r * 0.90);
+        c.quadraticCurveTo(r * 0.86, -r * 0.82, r * 0.78, -r * 0.24);
+        c.quadraticCurveTo(r * 0.92, r * 0.66, r * 0.34, r * 0.76);
+        c.quadraticCurveTo(0, r * 0.82, -r * 0.34, r * 0.76);
+        c.quadraticCurveTo(-r * 0.92, r * 0.66, -r * 0.78, -r * 0.24);
+        c.closePath();
+      };
+
+      // Outer frosted mint glass body
+      const outerGrad = c.createLinearGradient(-r, -r, r, r);
+      outerGrad.addColorStop(0, '#9AFFDF');
+      outerGrad.addColorStop(0.45, '#25DE9D');
+      outerGrad.addColorStop(1, '#009E6B');
+      catPath();
+      c.fillStyle = outerGrad;
+      c.fill();
+
+      c.shadowColor = 'transparent';
+      c.lineWidth = 2.0;
+      c.strokeStyle = 'rgba(225, 255, 245, 0.85)';
+      c.stroke();
+
+      // Inner dark-emerald glass visor screen (signature WorkBuddy face!)
+      c.beginPath();
+      c.roundRect(-r * 0.56, -r * 0.34, r * 1.12, r * 0.84, r * 0.28);
+      const faceGrad = c.createLinearGradient(0, -r * 0.34, 0, r * 0.50);
+      faceGrad.addColorStop(0, '#099667');
+      faceGrad.addColorStop(1, '#046848');
+      c.fillStyle = faceGrad;
+      c.fill();
+
+      // Two glowing white vertical pill eyes
+      c.fillStyle = '#FFFFFF';
+      c.shadowColor = 'rgba(255,255,255,0.65)';
+      c.shadowBlur = 4;
+      c.beginPath();
+      c.roundRect(-r * 0.34, -r * 0.14, r * 0.19, r * 0.42, r * 0.095);
+      c.roundRect(r * 0.15, -r * 0.14, r * 0.19, r * 0.42, r * 0.095);
+      c.fill();
+      c.restore();
+    }
+
+    function drawClaudeCharm(c, r) {
+      c.save();
+      c.shadowColor = 'rgba(217, 119, 87, 0.52)';
+      c.shadowBlur = 11;
+      c.shadowOffsetY = 3;
+
+      if (claudeImg.complete && claudeImg.naturalWidth > 0) {
+        const size = r * 2.15;
+        c.drawImage(claudeImg, -size / 2, -size / 2, size, size);
+      }
+      c.restore();
+    }
+
+    const DRAW_FN = {
+      gemini: drawGeminiCharm,
+      chatgpt: drawChatGPTCharm,
+      deepseek: drawDeepSeekCharm,
+      workbuddy: drawWorkBuddyCharm,
+      claude: drawClaudeCharm
+    };
+
+    // ---------------------------------------------------------
+    // 4. Hero-Scale Charm Physics Entities (2 in Group A, 3 in Group B)
+    //    Chunky iconic proportions matching app-icon.png!
+    // ---------------------------------------------------------
+    const charms = [
+      // Group A: 2 logos (starts in upper bulb)
+      { id: 'gemini',    group: 0, radius: 29, homeX: -37, settleX: -22, baseRot: -0.14, sinkBias: 0.46, x: -37, y: -96, rot: -0.14, bury: 0.50 },
+      { id: 'chatgpt',   group: 0, radius: 29, homeX:  37, settleX:  23, baseRot:  0.14, sinkBias: 0.36, x:  37, y: -92, rot:  0.14, bury: 0.42 },
+      // Group B: 3 logos (starts in lower bulb)
+      { id: 'deepseek',  group: 1, radius: 28, homeX: -50, settleX: -32, baseRot: -0.12, sinkBias: 0.40, x: -50, y: 112, rot: -0.12, bury: 0.06 },
+      { id: 'workbuddy', group: 1, radius: 26, homeX:   0, settleX:   0, baseRot: -0.05, sinkBias: 0.58, x:   0, y: 120, rot: -0.05, bury: 0.12 },
+      { id: 'claude',    group: 1, radius: 26, homeX:  50, settleX:  32, baseRot:  0.12, sinkBias: 0.44, x:  50, y: 112, rot:  0.12, bury: 0.06 }
+    ];
+
+    // ---------------------------------------------------------
+    // 5. Matrix Binary & Digital Code Particle Pools
+    // ---------------------------------------------------------
+    const MATRIX_CHARS = [
+      '0', '1', '0', '1', '0', '1', '0', '1', '0', '1',
+      '0', '1', '{', '}', '<', '>', '7', '9', 'A', 'F',
+      'ｱ', 'ｲ', 'ｳ', 'ｴ', 'ｵ', 'ｶ', 'ｷ', 'ｸ', 'ｹ', 'ｺ'
+    ];
+    const randGlyph = () => MATRIX_CHARS[Math.floor(Math.random() * MATRIX_CHARS.length)];
+
+    const MATRIX_PALETTE = [
+      'rgba(210, 255, 228,', // phosphor white-mint highlight
+      'rgba(56, 255, 138,',  // vivid Matrix neon green
+      'rgba(22, 232, 112,',  // classic CRT emerald
+      'rgba(14, 188, 92,',   // deep matrix green
+      'rgba(118, 255, 178,'  // bright cyber mint
+    ];
+
+    const topGrains = Array.from({ length: 340 }, () => ({
+      nx: Math.random() * 2 - 1,
+      depth: Math.random(),
+      size: 6.5 + Math.random() * 4.5,   // crisp micro font size in px
+      isGlyph: Math.random() < 0.72,     // 72% binary/code chars, 28% phosphor bits
+      glyph: randGlyph(),
+      mutateTimer: Math.random() * 1.4,
+      color: MATRIX_PALETTE[Math.floor(Math.random() * MATRIX_PALETTE.length)],
+      alpha: 0.36 + Math.random() * 0.62,
+      twinkle: Math.random() * Math.PI * 2,
+      driftSpeed: 0.22 + Math.random() * 0.44,
+      front: Math.random() < 0.50
+    }));
+
+    const botGrains = Array.from({ length: 340 }, () => ({
+      nx: Math.random() * 2 - 1,
+      depth: Math.random(),
+      size: 6.5 + Math.random() * 4.5,
+      isGlyph: Math.random() < 0.72,
+      glyph: randGlyph(),
+      mutateTimer: Math.random() * 1.4,
+      color: MATRIX_PALETTE[Math.floor(Math.random() * MATRIX_PALETTE.length)],
+      alpha: 0.36 + Math.random() * 0.62,
+      twinkle: Math.random() * Math.PI * 2,
+      slideDir: Math.random() < 0.5 ? -1 : 1,
+      slideSpeed: 0.14 + Math.random() * 0.30,
+      front: Math.random() < 0.50
+    }));
+
+    const streamParticles = Array.from({ length: 120 }, (_, i) => ({
+      y: i * 1.35,
+      x: (Math.random() - 0.5) * 6.5,
+      vx: (Math.random() - 0.5) * 9,
+      vy: 96 + Math.random() * 125,
+      size: 7.5 + Math.random() * 4.2,
+      isGlyph: Math.random() < 0.80,
+      glyph: randGlyph(),
+      mutateTimer: Math.random() * 0.6,
+      color: MATRIX_PALETTE[Math.floor(Math.random() * MATRIX_PALETTE.length)],
+      alpha: 0.62 + Math.random() * 0.38,
+      splashed: false,
+      life: 1
+    }));
+
+    // ---------------------------------------------------------
+    // 6. State Machine: flowing -> linger -> flipping (180° loop)
+    // ---------------------------------------------------------
+    let phase = 'flowing';
+    let fill = 1.0;
+    let phaseTimer = 0;
+    let flipAngle = 0;
+    let topGroup = 0;
+    let playing = true;
+    let speedMult = 1.0;
+    let globalTime = 0;
+
+    const FLOW_DURATION = 11.0;
+    const LINGER_DURATION = 1.25;
+    const FLIP_DURATION = 1.35;
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function updateCharms(dt) {
+      const botFill = 1 - fill;
+      const t = globalTime;
+
+      for (const ch of charms) {
+        const isUpper = (ch.group === topGroup);
+
+        if (isUpper) {
+          // Upper chamber: buried deep when full -> drifts inward, tilts along funnel slope,
+          // emerges out of receding sand -> settles cleanly above the narrow glass waist!
+          const drain = 1 - fill;
+          const slide = Math.pow(drain, 1.12);
+          let targetX = ch.homeX * (1 - slide * 0.42) + ch.settleX * (slide * 0.42)
+                      + Math.sin(t * 1.35 + ch.homeX) * (1.2 * fill);
+
+          const surfY = topSandSurfaceY(targetX, fill);
+          // Wedged resting height above the narrow glass waist so big logos stay cleanly inside the glass wall!
+          const isCenterOfThree = (ch.group === 1 && ch.homeX === 0);
+          const restY = isCenterOfThree ? -40 : (-52 - Math.abs(targetX) * 0.25);
+
+          // At high fill, charm sits lower into sand (half-buried); as sand drops, charm rides down & emerges cleanly
+          const offsetFromSurf = ch.radius * (0.42 * Math.pow(fill, 0.8) - 0.52 * (1 - fill));
+          let targetY = Math.min(restY, surfY + offsetFromSurf);
+
+          // Clamp horizontally inside glass inner wall at targetY
+          const maxSafeX = Math.max(8, innerHalfWidth(targetY) - ch.radius * 0.82);
+          targetX = Math.max(-maxSafeX, Math.min(maxSafeX, targetX));
+
+          const inwardLean = -Math.sign(targetX || 1) * (0.28 * Math.sin(drain * Math.PI * 0.85));
+          const targetRot = ch.baseRot + inwardLean + Math.sin(t * 1.7 + ch.sinkBias * 6) * 0.035 * fill;
+          const targetBury = Math.max(0, Math.min(0.86, Math.pow(fill, 0.72) * (0.62 + ch.sinkBias * 0.42)));
+
+          const k = Math.min(1, dt * 6.2);
+          ch.x += (targetX - ch.x) * k;
+          ch.y += (targetY - ch.y) * k;
+          ch.rot += (targetRot - ch.rot) * k;
+          ch.bury += (targetBury - ch.bury) * k;
+        } else {
+          // Lower chamber: rests at bottom -> rising sand cone nudges outward & gradually engulfs them!
+          const pushOut = 1 + 0.08 * Math.sin(botFill * Math.PI * 0.85);
+          let targetX = ch.homeX * pushOut;
+          const isCenterOfThree = (ch.group === 1 && ch.homeX === 0);
+          const floorY = isCenterOfThree ? (INNER_H - 30) : (INNER_H - 36);
+          const targetY = floorY - botFill * (isCenterOfThree ? 18 : 11);
+
+          const maxSafeX = Math.max(8, innerHalfWidth(targetY) - ch.radius * 0.84);
+          targetX = Math.max(-maxSafeX, Math.min(maxSafeX, targetX));
+
+          const surfY = botSandSurfaceY(targetX, botFill);
+          const coverPx = (targetY + ch.radius * 0.65) - surfY;
+          const targetBury = Math.max(0, Math.min(0.92, coverPx / (ch.radius * 1.95)));
+          const nudgeTilt = Math.sign(targetX || 1) * (0.20 * Math.min(1, botFill * 1.35));
+          const targetRot = ch.baseRot + nudgeTilt;
+
+          const k = Math.min(1, dt * 5.4);
+          ch.x += (targetX - ch.x) * k;
+          ch.y += (targetY - ch.y) * k;
+          ch.rot += (targetRot - ch.rot) * k;
+          ch.bury += (targetBury - ch.bury) * k;
+        }
+      }
+    }
+
+    function updateStreamAndGrains(dt) {
+      const flowingNow = (phase === 'flowing' && fill > 0.004);
+      const botFill = 1 - fill;
+      const impactY = botSandSurfaceY(0, botFill);
+
+      for (const p of streamParticles) {
+        if (!flowingNow) {
+          p.alpha = Math.max(0, p.alpha - dt * 3.8);
+          continue;
+        }
+        p.alpha = Math.min(0.98, p.alpha + dt * 4.5);
+        p.mutateTimer -= dt;
+        if (p.mutateTimer <= 0) {
+          p.glyph = randGlyph();
+          p.mutateTimer = 0.12 + Math.random() * 0.28;
+        }
+        if (!p.splashed) {
+          p.vy += 430 * dt;
+          p.y += p.vy * dt;
+          p.x += p.vx * dt * 0.14;
+          if (p.y >= impactY - 2) {
+            p.splashed = true;
+            p.y = impactY - 1;
+            const dir = Math.random() < 0.5 ? -1 : 1;
+            p.vx = dir * (18 + Math.random() * 48);
+            p.vy = -(12 + Math.random() * 28);
+            p.life = 0.50 + Math.random() * 0.36;
+          }
+        } else {
+          p.vy += 260 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0 || p.y > INNER_H - 3) {
+            p.splashed = false;
+            p.y = -4 + Math.random() * 8;
+            p.x = (Math.random() - 0.5) * 5.2;
+            p.vx = (Math.random() - 0.5) * 10;
+            p.vy = 72 + Math.random() * 68;
+          }
+        }
+      }
+
+      if (flowingNow) {
+        for (const g of topGrains) {
+          g.twinkle += dt * 3.8;
+          g.mutateTimer -= dt;
+          if (g.mutateTimer <= 0) {
+            g.glyph = randGlyph();
+            g.mutateTimer = 0.28 + Math.random() * 0.95;
+          }
+          g.nx *= (1 - dt * g.driftSpeed * 0.58);
+          g.depth += dt * g.driftSpeed * 0.36;
+          if (Math.abs(g.nx) < 0.06 || g.depth > 1) {
+            g.nx = Math.random() * 2 - 1;
+            g.depth = Math.random() * 0.22;
+          }
+        }
+        for (const g of botGrains) {
+          g.twinkle += dt * 3.2;
+          g.mutateTimer -= dt;
+          if (g.mutateTimer <= 0) {
+            g.glyph = randGlyph();
+            g.mutateTimer = 0.35 + Math.random() * 1.1;
+          }
+          g.nx += g.slideDir * dt * g.slideSpeed * 0.38;
+          g.depth += dt * 0.08;
+          if (Math.abs(g.nx) > 0.98 || g.depth > 1) {
+            g.nx = (Math.random() - 0.5) * 0.26;
+            g.depth = Math.random() * 0.14;
+            g.slideDir = g.nx >= 0 ? 1 : -1;
+          }
+        }
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 7. Rendering Helpers (Matrix Green Code Sea, Depth Burial, Clean Blown Glass)
+    // ---------------------------------------------------------
+    function drawUpperSand(c, fillAmt, alphaScale = 1.0, surfaceShift = 0) {
+      if (fillAmt <= 0.002) return;
+      c.save();
+      c.globalAlpha = alphaScale;
+      c.beginPath();
+      const samples = 48;
+      for (let i = 0; i <= samples; i++) {
+        const x = -MAX_R + (2 * MAX_R * i) / samples;
+        const y = topSandSurfaceY(x, fillAmt) + surfaceShift;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.lineTo(MAX_R, 2);
+      c.lineTo(-MAX_R, 2);
+      c.closePath();
+
+      // Deep translucent Matrix digital sea gradient
+      const grad = c.createLinearGradient(0, -112, 0, -2);
+      grad.addColorStop(0.0, 'rgba(30, 238, 124, 0.72)');
+      grad.addColorStop(0.28, 'rgba(10, 148, 72, 0.80)');
+      grad.addColorStop(0.70, 'rgba(4, 72, 38, 0.90)');
+      grad.addColorStop(1.0, 'rgba(2, 36, 20, 0.95)');
+      c.fillStyle = grad;
+      c.fill();
+
+      // Neon Matrix phosphor crest along the collapsing funnel ridge
+      c.beginPath();
+      for (let i = 0; i <= samples; i++) {
+        const x = -MAX_R + (2 * MAX_R * i) / samples;
+        const y = topSandSurfaceY(x, fillAmt) + surfaceShift;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.strokeStyle = 'rgba(130, 255, 185, 0.85)';
+      c.lineWidth = 1.8;
+      c.shadowColor = 'rgba(38, 255, 130, 0.75)';
+      c.shadowBlur = 8;
+      c.stroke();
+      c.restore();
+    }
+
+    function drawLowerSand(c, botFill, alphaScale = 1.0, surfaceShift = 0) {
+      if (botFill <= 0.002) return;
+      c.save();
+      c.globalAlpha = alphaScale;
+      c.beginPath();
+      const samples = 48;
+      for (let i = 0; i <= samples; i++) {
+        const x = -MAX_R + (2 * MAX_R * i) / samples;
+        const y = botSandSurfaceY(x, botFill) + surfaceShift;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.lineTo(MAX_R, INNER_H + 10);
+      c.lineTo(-MAX_R, INNER_H + 10);
+      c.closePath();
+
+      const grad = c.createLinearGradient(0, 48, 0, INNER_H);
+      grad.addColorStop(0.0, 'rgba(44, 255, 140, 0.76)');
+      grad.addColorStop(0.32, 'rgba(12, 156, 78, 0.84)');
+      grad.addColorStop(0.75, 'rgba(4, 74, 40, 0.92)');
+      grad.addColorStop(1.0, 'rgba(2, 32, 18, 0.96)');
+      c.fillStyle = grad;
+      c.fill();
+
+      c.beginPath();
+      for (let i = 0; i <= samples; i++) {
+        const x = -MAX_R + (2 * MAX_R * i) / samples;
+        const y = botSandSurfaceY(x, botFill) + surfaceShift;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.strokeStyle = 'rgba(140, 255, 192, 0.82)';
+      c.lineWidth = 1.7;
+      c.shadowColor = 'rgba(38, 255, 130, 0.72)';
+      c.shadowBlur = 8;
+      c.stroke();
+      c.restore();
+    }
+
+    function drawGrainsLayer(c, fillAmt, botFill, frontOnly) {
+      c.save();
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+
+      if (fillAmt > 0.006) {
+        const baseY = -8 - Math.pow(fillAmt, 0.72) * 96;
+        const yRange = Math.max(4, -3 - baseY);
+        for (const g of topGrains) {
+          if (g.front !== frontOnly) continue;
+          const y = baseY + g.depth * yRange;
+          const hw = innerHalfWidth(y);
+          if (hw < 5) continue;
+          const x = g.nx * (hw - 4);
+          const surfY = topSandSurfaceY(x, fillAmt) + (frontOnly ? 6 : 0);
+          if (y < surfY - 1) continue;
+          const spark = 0.62 + 0.38 * Math.sin(g.twinkle);
+          c.fillStyle = `${g.color}${(g.alpha * spark).toFixed(2)})`;
+          if (g.isGlyph) {
+            c.font = `700 ${g.size.toFixed(1)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+            c.fillText(g.glyph, x, y);
+          } else {
+            c.beginPath();
+            c.arc(x, y, g.size * 0.16, 0, Math.PI * 2);
+            c.fill();
+          }
+        }
+      }
+
+      if (botFill > 0.006) {
+        const peakY = botSandSurfaceY(0, botFill);
+        const yRange = Math.max(4, INNER_H - 3 - peakY);
+        for (const g of botGrains) {
+          if (g.front !== frontOnly) continue;
+          const y = peakY + g.depth * yRange;
+          const hw = innerHalfWidth(y);
+          if (hw < 5) continue;
+          const x = g.nx * (hw - 4);
+          const surfY = botSandSurfaceY(x, botFill) + (frontOnly ? 5 : 0);
+          if (y < surfY - 1) continue;
+          const spark = 0.62 + 0.38 * Math.sin(g.twinkle);
+          c.fillStyle = `${g.color}${(g.alpha * spark).toFixed(2)})`;
+          if (g.isGlyph) {
+            c.font = `700 ${g.size.toFixed(1)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+            c.fillText(g.glyph, x, y);
+          } else {
+            c.beginPath();
+            c.arc(x, y, g.size * 0.16, 0, Math.PI * 2);
+            c.fill();
+          }
+        }
+      }
+      c.restore();
+    }
+
+    function drawFallingStream(c) {
+      const botFill = 1 - fill;
+      const impactY = botSandSurfaceY(0, botFill);
+
+      c.save();
+      if (phase === 'flowing' && fill > 0.004) {
+        // Luminous Matrix emerald digital beam through the narrow glass waist
+        const beamGrad = c.createLinearGradient(0, -10, 0, impactY);
+        beamGrad.addColorStop(0.0, 'rgba(205, 255, 224, 0.85)');
+        beamGrad.addColorStop(0.45, 'rgba(42, 255, 136, 0.72)');
+        beamGrad.addColorStop(1.0, 'rgba(130, 255, 185, 0.88)');
+        c.strokeStyle = beamGrad;
+        c.lineWidth = 2.6 + Math.sin(globalTime * 22) * 0.4;
+        c.shadowColor = 'rgba(34, 255, 128, 0.90)';
+        c.shadowBlur = 10;
+        c.beginPath();
+        c.moveTo(0, -10);
+        c.lineTo(0, impactY + 2);
+        c.stroke();
+
+        // Neon digital impact halo on the growing code pyramid
+        c.shadowBlur = 0;
+        const crown = c.createRadialGradient(0, impactY, 1, 0, impactY, 22);
+        crown.addColorStop(0, 'rgba(185, 255, 214, 0.85)');
+        crown.addColorStop(0.45, 'rgba(34, 245, 126, 0.35)');
+        crown.addColorStop(1, 'rgba(10, 180, 90, 0)');
+        c.fillStyle = crown;
+        c.beginPath();
+        c.arc(0, impactY, 22, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Falling & splashing Matrix binary code glyphs!
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      for (const p of streamParticles) {
+        if (p.alpha <= 0.02) continue;
+        const fade = p.splashed ? Math.max(0, p.life * 1.55) : 1;
+        c.fillStyle = `${p.color}${(p.alpha * fade).toFixed(2)})`;
+        if (p.isGlyph) {
+          c.font = `700 ${p.size.toFixed(1)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+          c.fillText(p.glyph, p.x, p.y);
+        } else {
+          c.beginPath();
+          c.arc(p.x, p.y, 1.35, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+      c.restore();
+    }
+
+    function drawCharms(c, isUpperLayer) {
+      // Draw center charm last so WorkBuddy peeks slightly in front of DeepSeek/Claude like app-icon.png
+      const list = charms
+        .filter((ch) => (ch.group === topGroup) === isUpperLayer)
+        .sort((a, b) => Math.abs(b.homeX) - Math.abs(a.homeX));
+
+      for (const ch of list) {
+        c.save();
+        c.translate(ch.x, ch.y);
+        c.rotate(ch.rot);
+        c.globalAlpha = 1.0 - ch.bury * 0.16;
+        DRAW_FN[ch.id](c, ch.radius);
+        c.restore();
+      }
+    }
+
+    function drawBlownGlassShell(c, flipProgress) {
+      c.save();
+
+      // 1) Thick luminous outer crystal glass contour (matches app-icon.png's seamless glass rim)
+      traceGlassContour(c, 0);
+      const outerRim = c.createLinearGradient(-MAX_R, -HALF_H, MAX_R, HALF_H);
+      outerRim.addColorStop(0.00, 'rgba(235, 244, 255, 0.85)');
+      outerRim.addColorStop(0.25, 'rgba(155, 175, 235, 0.34)');
+      outerRim.addColorStop(0.50, 'rgba(255, 255, 255, 0.72)');
+      outerRim.addColorStop(0.76, 'rgba(170, 192, 248, 0.32)');
+      outerRim.addColorStop(1.00, 'rgba(230, 238, 255, 0.76)');
+      c.strokeStyle = outerRim;
+      c.lineWidth = 3.0;
+      c.stroke();
+
+      // 2) Inner optical wall refraction contour
+      traceGlassContour(c, INNER_INSET);
+      c.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+      c.lineWidth = 1.15;
+      c.stroke();
+
+      // 3) Subtle dome-top & dome-bottom glass thickness crescent (pure glass refraction, NO ugly rings!)
+      c.save();
+      traceGlassContour(c, 1);
+      c.clip();
+
+      const topLip = c.createRadialGradient(0, -HALF_H + 8, 10, 0, -HALF_H + 6, 72);
+      topLip.addColorStop(0, 'rgba(255, 255, 255, 0.26)');
+      topLip.addColorStop(0.55, 'rgba(200, 220, 255, 0.08)');
+      topLip.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      c.fillStyle = topLip;
+      c.fillRect(-MAX_R, -HALF_H, MAX_R * 2, 32);
+
+      // 4) Signature upper-left curved specular glass highlight (straight from app-icon.png!)
+      c.beginPath();
+      c.moveTo(-64, -138);
+      c.bezierCurveTo(-88, -124, -92, -88, -74, -64);
+      c.bezierCurveTo(-76, -94, -64, -118, -42, -130);
+      c.closePath();
+      const specTopL = c.createLinearGradient(-90, -136, -46, -64);
+      specTopL.addColorStop(0, 'rgba(255, 255, 255, 0.56)');
+      specTopL.addColorStop(0.55, 'rgba(220, 236, 255, 0.16)');
+      specTopL.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      c.fillStyle = specTopL;
+      c.fill();
+
+      // 5) Right-upper soft fresnel rim highlight
+      c.beginPath();
+      c.ellipse(76, -96, 8, 30, 0.18, 0, Math.PI * 2);
+      const specTopR = c.createRadialGradient(78, -96, 1, 76, -96, 30);
+      specTopR.addColorStop(0, 'rgba(235, 244, 255, 0.26)');
+      specTopR.addColorStop(1, 'rgba(235, 244, 255, 0)');
+      c.fillStyle = specTopR;
+      c.fill();
+
+      // 6) Lower-left curved specular sheen (clean glass waist with no side bracket strokes)
+      c.beginPath();
+      c.moveTo(-76, 68);
+      c.bezierCurveTo(-92, 92, -86, 126, -60, 140);
+      c.bezierCurveTo(-68, 120, -72, 96, -62, 74);
+      c.closePath();
+      const specBotL = c.createLinearGradient(-88, 68, -58, 140);
+      specBotL.addColorStop(0, 'rgba(255, 255, 255, 0.30)');
+      specBotL.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      c.fillStyle = specBotL;
+      c.fill();
+
+      // 8) Animated diagonal light sweep while flipping
+      if (flipProgress > 0 && flipProgress < 1) {
+        const sx = -160 + flipProgress * 320;
+        const sweep = c.createLinearGradient(sx - 40, -HALF_H, sx + 40, HALF_H);
+        sweep.addColorStop(0, 'rgba(255,255,255,0)');
+        sweep.addColorStop(0.5, 'rgba(255,255,255,0.24)');
+        sweep.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = sweep;
+        c.fillRect(-150, -HALF_H - 10, 300, HALF_H * 2 + 20);
+      }
+      c.restore();
+      c.restore();
+    }
+
+    // ---------------------------------------------------------
+    // 8. Main 60fps Loop
+    // ---------------------------------------------------------
+    const phaseLabel = document.getElementById('phaseLabel');
+    const phaseDot = document.getElementById('phaseDot');
+    const pctReadout = document.getElementById('pctReadout');
+    let lastTs = performance.now();
+
+    function step(now) {
+      const rawDt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      const dt = playing ? rawDt * speedMult : 0;
+      globalTime += dt;
+
+      if (dt > 0) {
+        if (phase === 'flowing') {
+          fill -= dt / FLOW_DURATION;
+          if (fill <= 0) {
+            fill = 0;
+            phase = 'linger';
+            phaseTimer = 0;
+          }
+        } else if (phase === 'linger') {
+          phaseTimer += dt;
+          if (phaseTimer >= LINGER_DURATION) {
+            phase = 'flipping';
+            phaseTimer = 0;
+            flipAngle = 0;
+          }
+        } else if (phase === 'flipping') {
+          phaseTimer += dt;
+          const p = Math.min(1, phaseTimer / FLIP_DURATION);
+          flipAngle = easeInOutCubic(p) * Math.PI;
+          if (p >= 1) {
+            topGroup = 1 - topGroup;
+            fill = 1.0;
+            flipAngle = 0;
+            phase = 'flowing';
+            phaseTimer = 0;
+            for (const ch of charms) {
+              ch.x = -ch.x;
+              ch.y = -ch.y;
+              ch.rot = ch.baseRot;
+            }
+          }
+        }
+      }
+
+      updateCharms(dt || 0.001);
+      updateStreamAndGrains(dt);
+
+      const upperCount = topGroup === 0 ? 2 : 3;
+      const upperNames = topGroup === 0 ? 'Gemini · ChatGPT' : 'DeepSeek · WorkBuddy · Claude';
+      if (phase === 'flowing') {
+        phaseLabel.textContent = `代码流沙中 · 上腔 ${upperCount} 枚 (${upperNames})`;
+        phaseDot.style.background = '#34FF8A';
+      } else if (phase === 'linger') {
+        phaseLabel.textContent = `代码流尽 · 留存 ${upperCount} 枚，即将翻转`;
+        phaseDot.style.background = '#86FFBE';
+      } else {
+        phaseLabel.textContent = `180° 翻转 · 重启二进制流`;
+        phaseDot.style.background = '#22D3EE';
+      }
+      pctReadout.textContent = `${Math.round(fill * 100)}%`;
+
+      // ---------------- DRAW ----------------
+      ctx.clearRect(0, 0, W, H);
+
+      // Cyber Matrix emerald ambient glow behind the blown glass
+      const aura = ctx.createRadialGradient(CX, CY, 16, CX, CY, 210);
+      aura.addColorStop(0, 'rgba(24, 210, 110, 0.24)');
+      aura.addColorStop(0.55, 'rgba(10, 110, 62, 0.10)');
+      aura.addColorStop(1, 'rgba(4, 8, 12, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, W, H);
+
+      const flipProg = phase === 'flipping' ? Math.min(1, phaseTimer / FLIP_DURATION) : 0;
+      const flipLift = Math.sin(flipProg * Math.PI);
+      const flipScale = 1.0 - 0.07 * flipLift;
+
+      // Subtle static studio floor glow (NEVER rotates with the bottle!)
+      ctx.save();
+      const floorAlpha = 0.34 * (1 - flipLift * 0.75);
+      const floorGlow = ctx.createRadialGradient(CX, CY + HALF_H + 6, 4, CX, CY + HALF_H + 6, 74);
+      floorGlow.addColorStop(0, `rgba(0, 0, 0, ${floorAlpha.toFixed(2)})`);
+      floorGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = floorGlow;
+      ctx.beginPath();
+      ctx.ellipse(CX, CY + HALF_H + 6, 74, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(CX, CY);
+      ctx.scale(flipScale, flipScale);
+      ctx.rotate(flipAngle);
+
+      // Glass interior chamber clip
+      ctx.save();
+      traceGlassContour(ctx, INNER_INSET);
+      const innerTint = ctx.createLinearGradient(-MAX_R, -HALF_H, MAX_R, HALF_H);
+      innerTint.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+      innerTint.addColorStop(0.5, 'rgba(125, 140, 255, 0.03)');
+      innerTint.addColorStop(1, 'rgba(255, 255, 255, 0.06)');
+      ctx.fillStyle = innerTint;
+      ctx.fill();
+      ctx.clip();
+
+      const botFill = 1 - fill;
+
+      // Layer 1: Back sand body + back sand grains
+      drawUpperSand(ctx, fill, 0.90, 0);
+      drawLowerSand(ctx, botFill, 0.88, 0);
+      drawGrainsLayer(ctx, fill, botFill, false);
+
+      // Layer 2: Falling silky sand stream + splash micro-grains
+      drawFallingStream(ctx);
+
+      // Layer 3: Hero-sized authentic AI brand charms (sliding, tilting, emerging, getting buried)
+      drawCharms(ctx, true);
+      drawCharms(ctx, false);
+
+      // Layer 4: Foreground translucent aurora sand veil + sparkling front grains covering submerged bottoms!
+      drawUpperSand(ctx, fill, 0.62, 8);
+      drawLowerSand(ctx, botFill, 0.66, 7);
+      drawGrainsLayer(ctx, fill, botFill, true);
+
+      ctx.restore(); // end glass clip
+
+      // Layer 5: Seamless blown-glass crystal shell & specular reflections
+      drawBlownGlassShell(ctx, flipProg);
+
+      ctx.restore();
+
+      requestAnimationFrame(step);
+    }
+
+    requestAnimationFrame(step);
+
+    // Controls + Video Export
+    const btnPlay = document.getElementById('btnPlay');
+    const btnFlip = document.getElementById('btnFlip');
+    const btnSpeed = document.getElementById('btnSpeed');
+    const btnRecord = document.getElementById('btnRecord');
+
+    btnPlay.addEventListener('click', () => {
+      playing = !playing;
+      btnPlay.textContent = playing ? '暂停' : '继续';
+    });
+
+    btnFlip.addEventListener('click', () => {
+      if (phase !== 'flipping') {
+        phase = 'flipping';
+        phaseTimer = 0;
+        flipAngle = 0;
+        playing = true;
+        btnPlay.textContent = '暂停';
+      }
+    });
+
+    const speeds = [0.6, 1.0, 2.0];
+    let speedIdx = 1;
+    btnSpeed.addEventListener('click', () => {
+      speedIdx = (speedIdx + 1) % speeds.length;
+      speedMult = speeds[speedIdx];
+      btnSpeed.textContent = `${speedMult.toFixed(1)}×`;
+    });
+
+    let recorder = null;
+    let recChunks = [];
+    btnRecord.addEventListener('click', () => {
+      if (recorder && recorder.state === 'recording') {
+        recorder.stop();
+        return;
+      }
+      if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+        btnRecord.textContent = '不支持录制';
+        return;
+      }
+      try {
+        const stream = canvas.captureStream(60);
+        const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+        recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+        recChunks = [];
+        recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+        recorder.onstop = () => {
+          const blob = new Blob(recChunks, { type: mime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'token-master-hourglass.webm';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 3000);
+          btnRecord.textContent = '录制视频';
+        };
+        recorder.start();
+        btnRecord.textContent = '停止并保存';
+      } catch {
+        btnRecord.textContent = '录制不可用';
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

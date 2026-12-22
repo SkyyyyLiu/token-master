@@ -306,6 +306,12 @@ struct NativeAppLogoView: View {
                 .font(.system(size: size * 0.62, weight: .semibold))
                 .foregroundStyle(.primary)
                 .frame(width: size, height: size)
+
+        case .battery:
+            Image(systemName: "battery.100percent")
+                .font(.system(size: size * 0.56, weight: .semibold))
+                .foregroundStyle(Color(red: 0.19, green: 0.82, blue: 0.35))
+                .frame(width: size, height: size)
         }
     }
 }
