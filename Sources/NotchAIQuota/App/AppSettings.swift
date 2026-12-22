@@ -1,0 +1,187 @@
+import Foundation
+import SwiftUI
+import ServiceManagement
+
+@MainActor
+final class AppSettings: ObservableObject {
+    static let shared = AppSettings()
+
+    private enum Keys {
+        static let dockEdge = "dockEdge"
+        static let sideVerticalRatio = "sideVerticalRatio"
+        static let sideAutoHide = "sideAutoHide"
+        static let hideInFullScreen = "hideInFullScreen"
+        static let collapsedStyle = "collapsedStyle"
+        static let multiScreenStrategy = "multiScreenStrategy"
+        static let refreshIntervalSeconds = "refreshIntervalSeconds"
+        static let workBuddyAnchor = "workBuddyAnchor"
+        static let agyCLIPath = "agyCLIPath"
+        static let enabledProviders = "enabledProviders"
+        static let providerOrder = "providerOrder"
+    }
+
+    @Published var dockEdge: DockEdge {
+        didSet { defaults.set(dockEdge.rawValue, forKey: Keys.dockEdge) }
+    }
+
+    /// Vertical position ratio (0.14...0.84) when docked on left or right screen edge
+    @Published var sideVerticalRatio: Double {
+        didSet { defaults.set(sideVerticalRatio, forKey: Keys.sideVerticalRatio) }
+    }
+
+    /// When docked on left/right edge, collapse into an ultra-slim curved frosted ear tab until hovered
+    @Published var sideAutoHide: Bool {
+        didSet { defaults.set(sideAutoHide, forKey: Keys.sideAutoHide) }
+    }
+
+    /// Automatically hide floating overlay when watching fullscreen videos or giving fullscreen presentations
+    @Published var hideInFullScreen: Bool {
+        didSet { defaults.set(hideInFullScreen, forKey: Keys.hideInFullScreen) }
+    }
+
+    @Published var collapsedStyle: CollapsedDisplayStyle {
+        didSet { defaults.set(collapsedStyle.rawValue, forKey: Keys.collapsedStyle) }
+    }
+
+    @Published var multiScreenStrategy: MultiScreenStrategy {
+        didSet { defaults.set(multiScreenStrategy.rawValue, forKey: Keys.multiScreenStrategy) }
+    }
+
+    @Published var refreshIntervalSeconds: Int {
+        didSet { defaults.set(refreshIntervalSeconds, forKey: Keys.refreshIntervalSeconds) }
+    }
+
+    /// Fixed alert threshold for percentage-based tools (< 10%)
+    let lowQuotaThreshold: Double = 0.10
+
+    @Published var enabledProviders: Set<ProviderID> {
+        didSet {
+            let raw = enabledProviders.map(\.rawValue)
+            defaults.set(raw, forKey: Keys.enabledProviders)
+        }
+    }
+
+    @Published var providerOrder: [ProviderID] {
+        didSet {
+            defaults.set(providerOrder.map(\.rawValue), forKey: Keys.providerOrder)
+        }
+    }
+
+    @Published var workBuddyAnchor: WorkBuddyAnchor? {
+        didSet {
+            if let anchor = workBuddyAnchor, let data = try? JSONEncoder().encode(anchor) {
+                defaults.set(data, forKey: Keys.workBuddyAnchor)
+            } else {
+                defaults.removeObject(forKey: Keys.workBuddyAnchor)
+            }
+        }
+    }
+
+    @Published var customAgyCLIPath: String {
+        didSet { defaults.set(customAgyCLIPath, forKey: Keys.agyCLIPath) }
+    }
+
+    @Published var launchAtLogin: Bool = false
+
+    private let defaults: UserDefaults
+
+    var orderedEnabledProviders: [ProviderID] {
+        let active = providerOrder.filter { enabledProviders.contains($0) }
+        return active.isEmpty ? [.antigravity, .codex] : active
+    }
+
+    func moveVisibleProvider(_ provider: ProviderID, toVisibleIndex targetIndex: Int) {
+        let visible = orderedEnabledProviders
+        guard let fromIdx = visible.firstIndex(of: provider),
+              targetIndex >= 0, targetIndex < visible.count,
+              fromIdx != targetIndex
+        else { return }
+
+        let targetProvider = visible[targetIndex]
+        var full = providerOrder
+        guard let fullFrom = full.firstIndex(of: provider),
+              let fullTo = full.firstIndex(of: targetProvider)
+        else { return }
+
+        full.remove(at: fullFrom)
+        full.insert(provider, at: fullTo)
+        providerOrder = full
+    }
+
+    func setProvider(_ provider: ProviderID, enabled: Bool) {
+        var next = enabledProviders
+        if enabled {
+            next.insert(provider)
+        } else if next.count > 1 {
+            // Keep at least 1 tool enabled
+            next.remove(provider)
+        }
+        enabledProviders = next
+    }
+
+    private init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.dockEdge = DockEdge(rawValue: defaults.string(forKey: Keys.dockEdge) ?? "") ?? .topNotch
+        let savedRatio = defaults.double(forKey: Keys.sideVerticalRatio)
+        self.sideVerticalRatio = savedRatio > 0 ? min(0.84, max(0.14, savedRatio)) : 0.38
+        if defaults.object(forKey: Keys.sideAutoHide) != nil {
+            self.sideAutoHide = defaults.bool(forKey: Keys.sideAutoHide)
+        } else {
+            self.sideAutoHide = true
+        }
+        if defaults.object(forKey: Keys.hideInFullScreen) != nil {
+            self.hideInFullScreen = defaults.bool(forKey: Keys.hideInFullScreen)
+        } else {
+            self.hideInFullScreen = true
+        }
+        self.collapsedStyle = CollapsedDisplayStyle(rawValue: defaults.string(forKey: Keys.collapsedStyle) ?? "") ?? .twoLine
+        self.multiScreenStrategy = MultiScreenStrategy(rawValue: defaults.string(forKey: Keys.multiScreenStrategy) ?? "") ?? .followMouse
+        let savedInterval = defaults.integer(forKey: Keys.refreshIntervalSeconds)
+        self.refreshIntervalSeconds = savedInterval > 0 ? savedInterval : 120
+        self.customAgyCLIPath = defaults.string(forKey: Keys.agyCLIPath) ?? ""
+
+        if let rawOrder = defaults.stringArray(forKey: Keys.providerOrder) {
+            var parsedOrder = rawOrder.compactMap { ProviderID(rawValue: $0) }
+            for p in ProviderID.allCases where !parsedOrder.contains(p) {
+                parsedOrder.append(p)
+            }
+            self.providerOrder = parsedOrder
+        } else {
+            self.providerOrder = ProviderID.allCases
+        }
+
+        if let rawList = defaults.stringArray(forKey: Keys.enabledProviders) {
+            let parsed = Set(rawList.compactMap { ProviderID(rawValue: $0) })
+            self.enabledProviders = parsed.isEmpty ? [.antigravity, .codex, .deepseek, .claude] : parsed
+        } else {
+            // Fresh install default: show all 4 primary tools except WorkBuddy
+            self.enabledProviders = [.antigravity, .codex, .deepseek, .claude]
+        }
+
+        if let data = defaults.data(forKey: Keys.workBuddyAnchor),
+           let decoded = try? JSONDecoder().decode(WorkBuddyAnchor.self, from: data) {
+            self.workBuddyAnchor = decoded
+        } else {
+            self.workBuddyAnchor = nil
+        }
+
+        if #available(macOS 13.0, *) {
+            self.launchAtLogin = SMAppService.mainApp.status == .enabled
+        }
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        if #available(macOS 13.0, *) {
+            do {
+                if enabled {
+                    try SMAppService.mainApp.register()
+                } else {
+                    try SMAppService.mainApp.unregister()
+                }
+                self.launchAtLogin = SMAppService.mainApp.status == .enabled
+            } catch {
+                self.launchAtLogin = SMAppService.mainApp.status == .enabled
+            }
+        }
+    }
+}

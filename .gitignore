@@ -1,0 +1,23 @@
+# Build & Distribution Artifacts
+.build/
+.swiftpm/
+dist/
+*.dmg
+*.zip
+*.app/
+
+# macOS & IDE
+.DS_Store
+*.xcuserdatad/
+*.xcworkspace/
+*.xcodeproj/
+
+# Secrets & Local State (never commit)
+.env
+.env.*
+*.key
+*.pem
+*secret*
+*token*.json
+*balance-history*.json
+*spend-history*.json

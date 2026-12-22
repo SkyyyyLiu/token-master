@@ -1,0 +1,347 @@
+import SwiftUI
+
+enum ProviderThemePalette {
+    /// Apple-style silk analogous gradient colors (zero-seam 45° spatial gradient)
+    static func silkColors(for provider: ProviderID, isLowQuota: Bool) -> [Color] {
+        if isLowQuota {
+            return [
+                Color(red: 1.00, green: 0.44, blue: 0.38), // Coral bright red
+                Color(red: 1.00, green: 0.23, blue: 0.19), // Apple system red
+                Color(red: 0.85, green: 0.14, blue: 0.12)  // Deep crimson
+            ]
+        }
+        switch provider {
+        case .antigravity:
+            return [
+                Color(red: 0.26, green: 0.52, blue: 0.96), // Google Blue
+                Color(red: 0.20, green: 0.66, blue: 0.33), // Google Green
+                Color(red: 0.98, green: 0.74, blue: 0.02), // Google Yellow
+                Color(red: 0.92, green: 0.26, blue: 0.21)  // Google Red
+            ]
+        case .codex:
+            // Matches Codex's native periwinkle-indigo cloud icon seamlessly
+            return [
+                Color(red: 0.67, green: 0.50, blue: 1.00), // Soft iris violet
+                Color(red: 0.40, green: 0.41, blue: 1.00), // Electric indigo
+                Color(red: 0.22, green: 0.44, blue: 1.00)  // Cobalt blue
+            ]
+        case .deepseek:
+            // Luminous ocean crystal gradient
+            return [
+                Color(red: 0.20, green: 0.84, blue: 0.98), // Sky cyan
+                Color(red: 0.08, green: 0.62, blue: 0.96), // Ocean blue
+                Color(red: 0.18, green: 0.38, blue: 0.94)  // Deep royal sapphire
+            ]
+        case .claude:
+            // Anthropic warm sunlit terracotta silk gradient
+            return [
+                Color(red: 0.97, green: 0.69, blue: 0.50), // Warm apricot
+                Color(red: 0.87, green: 0.48, blue: 0.34), // Claude terracotta
+                Color(red: 0.76, green: 0.34, blue: 0.21)  // Deep sienna
+            ]
+        case .workbuddy:
+            // Matches WorkBuddy's native emerald-mint robot cat icon
+            return [
+                Color(red: 0.28, green: 0.96, blue: 0.78), // Bright mint
+                Color(red: 0.00, green: 0.82, blue: 0.56), // Vivid emerald
+                Color(red: 0.00, green: 0.62, blue: 0.42)  // Deep jade
+            ]
+        }
+    }
+
+    /// 45° continuous spatial gradient — mathematically seam-free at every angle including 100% full rings
+    static func ringLinearGradient(for provider: ProviderID, isLowQuota: Bool) -> LinearGradient {
+        LinearGradient(
+            colors: silkColors(for: provider, isLowQuota: isLowQuota),
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    /// Antigravity keeps its continuous 4-color aurora ring around the circle
+    static func antigravityAuroraGradient() -> AngularGradient {
+        AngularGradient(
+            gradient: Gradient(colors: [
+                Color(red: 0.26, green: 0.52, blue: 0.96),
+                Color(red: 0.20, green: 0.66, blue: 0.33),
+                Color(red: 0.98, green: 0.74, blue: 0.02),
+                Color(red: 0.92, green: 0.26, blue: 0.21),
+                Color(red: 0.26, green: 0.52, blue: 0.96)
+            ]),
+            center: .center,
+            startAngle: .degrees(0),
+            endAngle: .degrees(360)
+        )
+    }
+
+    static func linearBarGradient(for provider: ProviderID, isLowQuota: Bool) -> LinearGradient {
+        LinearGradient(
+            colors: silkColors(for: provider, isLowQuota: isLowQuota),
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
+
+    static func accentColor(for provider: ProviderID, isLowQuota: Bool) -> Color {
+        if isLowQuota { return Color(red: 1.00, green: 0.23, blue: 0.19) }
+        switch provider {
+        case .antigravity: return Color(red: 0.26, green: 0.52, blue: 0.96)
+        case .codex: return Color(red: 0.40, green: 0.41, blue: 1.00)
+        case .deepseek: return Color(red: 0.08, green: 0.62, blue: 0.96)
+        case .claude: return Color(red: 0.87, green: 0.48, blue: 0.34)
+        case .workbuddy: return Color(red: 0.00, green: 0.78, blue: 0.54)
+        }
+    }
+}
+
+/// Computes synchronized smooth breathing intensity (0.0 = dim trough, 1.0 = bright peak)
+/// Period scales progressively from gentle 2.60s (just under threshold) down to a hard cap of 0.90s (at 0% remaining).
+enum BreathingPulseMath {
+    static let slowestPeriod: Double = 2.60
+    static let fastestPeriod: Double = 0.90 // Hard cap matching previous fastest frequency (0.45s half-cycle)
+
+    static func period(for urgency: Double) -> Double {
+        let u = max(0.0, min(1.0, urgency))
+        return slowestPeriod - (slowestPeriod - fastestPeriod) * pow(u, 0.85)
+    }
+
+    /// Returns 0.0 (dim) ... 1.0 (bright) synchronized across all views at a given timestamp
+    static func intensity(at date: Date, urgency: Double) -> Double {
+        let p = period(for: urgency)
+        let t = date.timeIntervalSinceReferenceDate
+        return 0.5 + 0.5 * cos((2.0 * .pi / p) * t)
+    }
+}
+
+/// Progressive-frequency Apple-LED breathing glow (slow near threshold -> progressively faster near 0%, capped at 0.90s/cycle)
+struct UrgentBreathingModifier: ViewModifier {
+    let urgency: Double // 0 = off, > 0 = active (0.05...1.0)
+
+    func body(content: Content) -> some View {
+        if urgency > 0 {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                let level = BreathingPulseMath.intensity(at: context.date, urgency: urgency)
+                content.opacity(0.36 + 0.64 * level)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func urgentBreathing(_ urgency: Double) -> some View {
+        modifier(UrgentBreathingModifier(urgency: urgency))
+    }
+}
+
+/// Seamless single Apple-style glowing ring with smooth 45° analogous silk gradient (zero seam at any angle)
+struct ActivityRingView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var displayedFraction: Double = 0
+    @State private var isRefillAnimating: Bool = false
+    @State private var celebrationScale: CGFloat = 1.0
+    @State private var haloRippleScale: CGFloat = 0.95
+    @State private var haloRippleOpacity: Double = 0.0
+
+    let provider: ProviderID
+    let fraction: Double? // nil means unconfigured / pending
+    let isLowQuota: Bool
+    /// 0.0 = healthy; 0.05...1.0 = progressive breathing speed (slow near 10%, fastest cap 0.9s at 0%)
+    var lowQuotaUrgency: Double = 0
+    let diameter: CGFloat
+    let lineWidth: CGFloat
+    var showLogoInside: Bool = false
+    var animateFromZero: Bool = false
+    var revealToken: Int = 0
+    var animationDelay: Double = 0
+    var refillEvent: QuotaRefillEvent? = nil
+
+    private var effectiveUrgency: Double {
+        if lowQuotaUrgency > 0 { return lowQuotaUrgency }
+        return isLowQuota ? 0.5 : 0
+    }
+
+    private var targetFraction: Double {
+        guard let f = fraction else { return 0 }
+        return max(0.02, min(1.0, f))
+    }
+
+    var body: some View {
+        ZStack {
+            // Celebration halo ripple ring expanding outward on refill completion
+            if haloRippleOpacity > 0.001 {
+                Circle()
+                    .stroke(
+                        ProviderThemePalette.accentColor(for: provider, isLowQuota: false),
+                        lineWidth: max(1.8, lineWidth * 0.45)
+                    )
+                    .scaleEffect(haloRippleScale)
+                    .opacity(haloRippleOpacity)
+            }
+
+            // Subtle frosted track ring
+            Circle()
+                .stroke(
+                    trackColor,
+                    style: StrokeStyle(
+                        lineWidth: lineWidth,
+                        lineCap: .round,
+                        dash: fraction == nil ? [3, 3] : []
+                    )
+                )
+                .padding(lineWidth / 2.0)
+
+            // Active seamless silk-gradient ring
+            if fraction != nil {
+                if isLowQuota && !isRefillAnimating {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                        let level = BreathingPulseMath.intensity(at: context.date, urgency: effectiveUrgency)
+                        activeRingBody
+                            .opacity(0.35 + 0.65 * level)
+                            .shadow(
+                                color: ProviderThemePalette.accentColor(for: provider, isLowQuota: true)
+                                    .opacity(0.18 + 0.68 * level),
+                                radius: lineWidth * (0.38 + 0.72 * level),
+                                x: 0,
+                                y: 0
+                            )
+                    }
+                } else {
+                    activeRingBody
+                        .shadow(
+                            color: ProviderThemePalette.accentColor(for: provider, isLowQuota: isLowQuota)
+                                .opacity(isRefillAnimating ? 0.85 : (colorScheme == .dark ? 0.32 : 0.18)),
+                            radius: isRefillAnimating ? lineWidth * 1.15 : lineWidth * 0.45,
+                            x: 0,
+                            y: isRefillAnimating ? 0 : 1
+                        )
+                }
+            }
+
+            if showLogoInside {
+                NativeAppLogoView(provider: provider, size: diameter * 0.54)
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .scaleEffect(celebrationScale)
+        .task(id: refillEvent?.id) {
+            guard let event = refillEvent else { return }
+            await playRefillCelebration(from: event.fromFraction, to: event.toFraction)
+        }
+        .task(id: "\(revealToken)-\(provider.rawValue)-\(animateFromZero)") {
+            guard !isRefillAnimating else { return }
+            guard fraction != nil else {
+                displayedFraction = 0
+                return
+            }
+            if animateFromZero {
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant) {
+                    displayedFraction = 0.001
+                }
+                let delayNs = UInt64((0.025 + animationDelay) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: delayNs)
+                withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.62)) {
+                    displayedFraction = targetFraction
+                }
+            } else {
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant) {
+                    displayedFraction = targetFraction
+                }
+            }
+        }
+        .onChange(of: fraction) { _, newValue in
+            guard !isRefillAnimating else { return }
+            guard newValue != nil else {
+                displayedFraction = 0
+                return
+            }
+            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.42)) {
+                displayedFraction = targetFraction
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var activeRingBody: some View {
+        if provider == .antigravity && !isLowQuota {
+            Circle()
+                .trim(from: 0, to: displayedFraction)
+                .stroke(
+                    ProviderThemePalette.antigravityAuroraGradient(),
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .padding(lineWidth / 2.0)
+                .rotationEffect(.degrees(-90))
+        } else {
+            // Pure native rounded stroke filled with a 45° spatial silk gradient:
+            // Zero seam at 12 o'clock even at 100%, razor-sharp anti-aliasing at every size.
+            Circle()
+                .trim(from: 0, to: displayedFraction)
+                .rotation(.degrees(-90))
+                .stroke(
+                    ProviderThemePalette.ringLinearGradient(for: provider, isLowQuota: isLowQuota),
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .padding(lineWidth / 2.0)
+        }
+    }
+
+    @MainActor
+    private func playRefillCelebration(from startVal: Double, to endVal: Double) async {
+        isRefillAnimating = true
+
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            displayedFraction = max(0.02, min(1.0, startVal))
+            celebrationScale = 1.0
+            haloRippleScale = 0.96
+            haloRippleOpacity = 0
+        }
+
+        try? await Task.sleep(nanoseconds: 90_000_000)
+
+        withAnimation(.timingCurve(0.18, 0.90, 0.25, 1.0, duration: 1.05)) {
+            displayedFraction = max(0.02, min(1.0, endVal))
+        }
+
+        try? await Task.sleep(nanoseconds: 960_000_000)
+
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.55)) {
+            celebrationScale = 1.15
+        }
+        var haloStart = Transaction()
+        haloStart.disablesAnimations = true
+        withTransaction(haloStart) {
+            haloRippleScale = 1.0
+            haloRippleOpacity = 0.78
+        }
+        withAnimation(.easeOut(duration: 0.68)) {
+            haloRippleScale = 1.62
+            haloRippleOpacity = 0.0
+        }
+
+        try? await Task.sleep(nanoseconds: 220_000_000)
+
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.75)) {
+            celebrationScale = 1.0
+        }
+
+        try? await Task.sleep(nanoseconds: 520_000_000)
+        isRefillAnimating = false
+    }
+
+    private var trackColor: Color {
+        if isLowQuota {
+            return Color.red.opacity(colorScheme == .dark ? 0.22 : 0.16)
+        }
+        return colorScheme == .dark
+            ? Color.white.opacity(0.12)
+            : Color.black.opacity(0.08)
+    }
+}
