@@ -27,9 +27,6 @@ When juggling **Antigravity, Codex, Claude, DeepSeek API, and WorkBuddy** every 
 <p align="center">
   <img src="docs/images/hourglass-matrix.gif" width="240" alt="Token Master Matrix Binary Hourglass Animation" />
 </p>
-<p align="center">
-  <sub>Matrix Binary Code Hourglass Motion · <a href="docs/hourglass-animation.html">Interactive HTML Source</a></sub>
-</p>
 
 ---
 

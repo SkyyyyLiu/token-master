@@ -27,9 +27,6 @@
 <p align="center">
   <img src="docs/images/hourglass-matrix.gif" width="240" alt="Token Master Matrix Binary Hourglass Animation" />
 </p>
-<p align="center">
-  <sub>Matrix 二进制代码流沙瓶动效 · <a href="docs/hourglass-animation.html">交互式 HTML 源码</a></sub>
-</p>
 
 ---
 
