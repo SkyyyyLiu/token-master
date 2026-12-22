@@ -14,6 +14,7 @@ final class DockedWindowController: ObservableObject {
     @Published var isExpanded: Bool = false
     @Published var isSidePeeked: Bool = false
     @Published var activeTab: PopoverTab = .overview
+    @Published var showSettings: Bool = false
     @Published var popoverRevealToken: Int = 0
     @Published var isDragging: Bool = false
     @Published var isManuallyHidden: Bool = false
@@ -61,6 +62,7 @@ final class DockedWindowController: ObservableObject {
 
     // MARK: - Public Controls
     func showOverview() {
+        showSettings = false
         activeTab = .overview
         if settings.dockEdge.isVertical {
             isSidePeeked = true
@@ -69,9 +71,10 @@ final class DockedWindowController: ObservableObject {
     }
 
     func toggleProviderDetail(_ provider: ProviderID) {
-        if isExpanded && activeTab == .detail(provider) {
+        if isExpanded && !showSettings && activeTab == .detail(provider) {
             closePopover()
         } else {
+            showSettings = false
             activeTab = .detail(provider)
             if settings.dockEdge.isVertical {
                 isSidePeeked = true
@@ -81,9 +84,10 @@ final class DockedWindowController: ObservableObject {
     }
 
     func toggleOverview() {
-        if isExpanded && activeTab == .overview {
+        if isExpanded && !showSettings && activeTab == .overview {
             closePopover()
         } else {
+            showSettings = false
             activeTab = .overview
             if settings.dockEdge.isVertical {
                 isSidePeeked = true
@@ -124,6 +128,7 @@ final class DockedWindowController: ObservableObject {
                 guard let self = self else { return }
                 if !self.isExpanded {
                     self.popoverPanel.orderOut(nil)
+                    self.showSettings = false
                     if self.settings.dockEdge.isVertical && self.settings.sideAutoHide {
                         self.scheduleSideCollapseCheck(delay: 0.18)
                     }
@@ -895,6 +900,13 @@ private struct PopoverPanelHostView: View {
                 get: { controller.activeTab },
                 set: { newVal in
                     controller.activeTab = newVal
+                    controller.handleHostTabChanged()
+                }
+            ),
+            showSettings: Binding(
+                get: { controller.showSettings },
+                set: { newVal in
+                    controller.showSettings = newVal
                     controller.handleHostTabChanged()
                 }
             ),

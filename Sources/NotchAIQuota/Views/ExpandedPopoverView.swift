@@ -8,8 +8,8 @@ struct ExpandedPopoverView: View {
     @ObservedObject var settings: AppSettings
 
     @Binding var activeTab: PopoverTab
+    @Binding var showSettings: Bool
     let revealToken: Int
-    @State private var showSettings: Bool = false
 
     // Inline WorkBuddy calibration state
     @State private var showCalibrationEditor: Bool = false
@@ -62,6 +62,10 @@ struct ExpandedPopoverView: View {
         .frame(width: preferredPanelWidth)
         .frostedGlass(cornerRadius: 20, material: .popover)
         .padding(5)
+        .onChange(of: revealToken) { _, _ in
+            showDeepSeekEditor = false
+            showCalibrationEditor = false
+        }
     }
 
     // MARK: - Apple Liquid Glass Segmented Switcher & Action Buttons
