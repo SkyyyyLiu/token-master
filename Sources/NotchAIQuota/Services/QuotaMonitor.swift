@@ -176,7 +176,7 @@ final class QuotaMonitor: ObservableObject {
         applySnapshotWithResetDetection(claudeSnap)
         applySnapshotWithResetDetection(wbSnap)
         if settings.hasInternalBattery {
-            snapshots[.battery] = batteryProvider.fetch()
+            applyBatterySnapshot(batteryProvider.fetch())
         }
         hasCompletedInitialFetch = true
     }
@@ -291,7 +291,26 @@ final class QuotaMonitor: ObservableObject {
 
     func refreshBatteryOnly() {
         guard settings.hasInternalBattery else { return }
-        snapshots[.battery] = batteryProvider.fetch()
+        applyBatterySnapshot(batteryProvider.fetch())
+    }
+
+    /// Updates battery snapshot and triggers the ring refill celebration when reaching 100% / Fully Charged on AC power
+    private func applyBatterySnapshot(_ newSnap: ToolQuotaSnapshot) {
+        let oldDetail = snapshots[.battery]?.batteryDetail
+        snapshots[.battery] = newSnap
+
+        guard let old = oldDetail, let curr = newSnap.batteryDetail else { return }
+        let wasNotFull = (old.powerState != .chargedFull && old.percentage < 100)
+        let nowFullOnAC = (curr.powerState == .chargedFull) || (curr.isPluggedIn && curr.percentage >= 100)
+        if wasNotFull && nowFullOnAC {
+            let startFrac = max(0.30, min(0.86, Double(old.percentage) / 100.0))
+            emitRefillEvent(QuotaRefillEvent(
+                provider: .battery,
+                fromFraction: startFrac,
+                toFraction: 1.0,
+                message: "已充满"
+            ))
+        }
     }
 
     func refreshWorkBuddyOnly() async {

@@ -61,7 +61,7 @@ For deeper visual and engineering rationale, see [docs/DESIGN.md](docs/DESIGN.md
      | **DeepSeek** | Official blue whale emblem | Ice cyan → deep sapphire | Pure currency balance (CNY/USD) + 24h spend sparkline |
      | **Claude** | Local `Claude.app` or official sunburst | Warm apricot → terracotta orange | 5h / 7-day remaining % + reset countdown |
      | **WorkBuddy** | Local `WorkBuddy.app` emerald cat | Fresh mint → emerald green | Remaining credits + local session deduction (hidden by default) |
-     | **System Battery** *(v1.1.0)* | Native IOKit telemetry (charging bolt `⚡` / AC plug `🔌`) | Apple green (amber in LPM / ≤20%, red pulse ≤10%) | Battery % + remaining/charge ETA + live watts (W), health & cycles |
+     | **System Battery** *(v1.1.0)* | Native IOKit telemetry (charging bolt `⚡` / AC plug `🔌`) | Electric lime (amber in LPM / ≤20%, red pulse ≤10%, full-charge ripple) | Battery % + remaining/charge ETA + live watts (W), health & cycles |
 3. **Expressive Micro-Animations**
    - **Sweep-from-Zero Reveal**: Every time you open or switch a detail card, rings and progress bars smoothly charge from `0` to the live remaining value;
    - **Progressive-Frequency Red Breathing Alert**: When percentage tools drop below `< 10%`, DeepSeek `< 10`, or WorkBuddy `< 100 credits`, a red breathing pulse activates—gentle right below the threshold (`2.6s`/cycle) and progressively faster toward `0` (capped at `0.9s`/cycle);

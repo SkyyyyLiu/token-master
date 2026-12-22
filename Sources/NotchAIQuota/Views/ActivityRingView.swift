@@ -50,24 +50,16 @@ enum ProviderThemePalette {
             if let detail = batteryDetail, detail.isWarningAmber {
                 // Apple Low Power Mode / 11%-20% amber-gold gradient
                 return [
-                    Color(red: 1.00, green: 0.86, blue: 0.22), // Sunlit yellow
+                    Color(red: 1.00, green: 0.87, blue: 0.23), // Sunlit yellow
                     Color(red: 1.00, green: 0.68, blue: 0.08), // Apple amber
-                    Color(red: 0.92, green: 0.50, blue: 0.02)  // Warm tangerine
+                    Color(red: 0.95, green: 0.52, blue: 0.02)  // Warm tangerine
                 ]
             }
-            if let detail = batteryDetail, detail.powerState == .charging {
-                // Vivid electric Apple charging green
-                return [
-                    Color(red: 0.48, green: 1.00, blue: 0.56), // Electric lime-mint
-                    Color(red: 0.19, green: 0.86, blue: 0.36), // Apple charging green
-                    Color(red: 0.08, green: 0.68, blue: 0.28)  // Deep leaf green
-                ]
-            }
-            // Healthy Apple battery green
+            // Option 2: Apple Watch Electric Lime (Chartreuse) — distinctly separated from WorkBuddy's mint-emerald
             return [
-                Color(red: 0.38, green: 0.92, blue: 0.48), // Fresh Apple green
-                Color(red: 0.19, green: 0.82, blue: 0.35), // System green
-                Color(red: 0.11, green: 0.64, blue: 0.28)  // Forest green
+                Color(red: 0.89, green: 1.00, blue: 0.24), // Bright chartreuse lime
+                Color(red: 0.61, green: 0.91, blue: 0.10), // Apple Watch electric lime
+                Color(red: 0.35, green: 0.72, blue: 0.00)  // Deep vibrant lime
             ]
         }
     }
@@ -117,7 +109,7 @@ enum ProviderThemePalette {
             if let detail = batteryDetail, detail.isWarningAmber {
                 return Color(red: 1.00, green: 0.68, blue: 0.08)
             }
-            return Color(red: 0.19, green: 0.82, blue: 0.35)
+            return Color(red: 0.61, green: 0.91, blue: 0.10)
         }
     }
 }
@@ -202,7 +194,7 @@ struct ActivityRingView: View {
             if haloRippleOpacity > 0.001 {
                 Circle()
                     .stroke(
-                        ProviderThemePalette.accentColor(for: provider, isLowQuota: false),
+                        ProviderThemePalette.accentColor(for: provider, isLowQuota: false, batteryDetail: batteryDetail),
                         lineWidth: max(1.8, lineWidth * 0.45)
                     )
                     .scaleEffect(haloRippleScale)

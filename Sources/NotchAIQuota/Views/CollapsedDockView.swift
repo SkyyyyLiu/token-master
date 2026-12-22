@@ -298,7 +298,7 @@ struct CollapsedDockView: View {
                 Text(refill != nil ? refill!.message : snap.primaryValueText)
                     .font(.system(size: refill != nil ? 9.5 : 10.5, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(refill != nil ? ProviderThemePalette.accentColor(for: provider, isLowQuota: false) : (low ? Color.red : .primary))
+                    .foregroundStyle(refill != nil ? ProviderThemePalette.accentColor(for: provider, isLowQuota: false, batteryDetail: snap.batteryDetail) : (low ? Color.red : .primary))
                     .urgentBreathing(urgency)
                     .lineLimit(1)
 
@@ -485,7 +485,7 @@ struct CollapsedDockView: View {
                         Text(refill?.message ?? snap.primaryTimeText)
                             .font(.system(size: timeFontSize, weight: .medium, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(refill != nil ? ProviderThemePalette.accentColor(for: provider, isLowQuota: false) : (low ? Color.red.opacity(0.9) : .secondary))
+                            .foregroundStyle(refill != nil ? ProviderThemePalette.accentColor(for: provider, isLowQuota: false, batteryDetail: snap.batteryDetail) : (low ? Color.red.opacity(0.9) : .secondary))
                             .urgentBreathing(urgency)
                             .lineLimit(1)
                     }
