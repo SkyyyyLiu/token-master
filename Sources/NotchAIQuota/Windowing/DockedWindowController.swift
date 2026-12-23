@@ -298,6 +298,8 @@ final class DockedWindowController: ObservableObject {
             defer: false
         )
         configurePanelAppearance(capsulePanel, level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1))
+        // Keep the top notch / edge capsule in sleek dark glass day & night so it blends seamlessly with the black physical notch
+        capsulePanel.appearance = NSAppearance(named: .darkAqua)
 
         popoverPanel = FloatingGlassPanel(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 280),
@@ -884,6 +886,7 @@ private struct CapsulePanelHostView: View {
             onDragChanged: { controller.handleHostDragChanged($0) },
             onDragEnded: { controller.handleHostDragEnded($0) }
         )
+        .environment(\.colorScheme, .dark)
     }
 }
 

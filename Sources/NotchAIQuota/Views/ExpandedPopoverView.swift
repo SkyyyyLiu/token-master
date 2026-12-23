@@ -311,7 +311,7 @@ struct ExpandedPopoverView: View {
                         Text(provider.displayName)
                             .font(.system(size: 14, weight: .bold))
                         if let badge = snap.planBadge {
-                            let badgeAccent = ProviderThemePalette.accentColor(for: provider, isLowQuota: low, batteryDetail: snap.batteryDetail)
+                            let badgeAccent = ProviderThemePalette.accentColor(for: provider, isLowQuota: low, batteryDetail: snap.batteryDetail, colorScheme: colorScheme)
                             Text(badge)
                                 .font(.system(size: 9.5, weight: .semibold))
                                 .padding(.horizontal, 5.5)
@@ -475,7 +475,7 @@ struct ExpandedPopoverView: View {
                     HStack {
                         Label(batteryPowerSourceTitle(b), systemImage: batteryPowerSourceIcon(b))
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(ProviderThemePalette.accentColor(for: .battery, isLowQuota: monitor.isLowQuota(snap), batteryDetail: b))
+                            .foregroundStyle(ProviderThemePalette.accentColor(for: .battery, isLowQuota: monitor.isLowQuota(snap), batteryDetail: b, colorScheme: colorScheme))
                         Spacer()
                         if let adapterW = b.adapterWatts, b.isPluggedIn {
                             Text("\(adapterW)W 电源适配器")

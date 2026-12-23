@@ -2,7 +2,7 @@ import SwiftUI
 
 enum ProviderThemePalette {
     /// Apple-style silk analogous gradient colors (zero-seam 45° spatial gradient)
-    static func silkColors(for provider: ProviderID, isLowQuota: Bool, batteryDetail: SystemBatteryDetail? = nil) -> [Color] {
+    static func silkColors(for provider: ProviderID, isLowQuota: Bool, batteryDetail: SystemBatteryDetail? = nil, colorScheme: ColorScheme = .dark) -> [Color] {
         if isLowQuota {
             return [
                 Color(red: 1.00, green: 0.44, blue: 0.38), // Coral bright red
@@ -48,14 +48,29 @@ enum ProviderThemePalette {
             ]
         case .battery:
             if let detail = batteryDetail, detail.isWarningAmber {
-                // Apple Low Power Mode / 11%-20% amber-gold gradient
+                if colorScheme == .light {
+                    // Rich high-contrast amber on Light Mode glass
+                    return [
+                        Color(red: 0.96, green: 0.65, blue: 0.00),
+                        Color(red: 0.85, green: 0.47, blue: 0.02),
+                        Color(red: 0.71, green: 0.33, blue: 0.04)
+                    ]
+                }
                 return [
                     Color(red: 1.00, green: 0.87, blue: 0.23), // Sunlit yellow
                     Color(red: 1.00, green: 0.68, blue: 0.08), // Apple amber
                     Color(red: 0.95, green: 0.52, blue: 0.02)  // Warm tangerine
                 ]
             }
-            // Option 2: Apple Watch Electric Lime (Chartreuse) — distinctly separated from WorkBuddy's mint-emerald
+            if colorScheme == .light {
+                // High-contrast rich orchard lime on Light Mode frosted glass (crisp & zero glare)
+                return [
+                    Color(red: 0.52, green: 0.80, blue: 0.00),
+                    Color(red: 0.33, green: 0.62, blue: 0.00),
+                    Color(red: 0.18, green: 0.43, blue: 0.00)
+                ]
+            }
+            // Dark Mode: Apple Watch Electric Lime (Chartreuse) — distinctly separated from WorkBuddy's mint-emerald
             return [
                 Color(red: 0.89, green: 1.00, blue: 0.24), // Bright chartreuse lime
                 Color(red: 0.61, green: 0.91, blue: 0.10), // Apple Watch electric lime
@@ -65,9 +80,9 @@ enum ProviderThemePalette {
     }
 
     /// 45° continuous spatial gradient — mathematically seam-free at every angle including 100% full rings
-    static func ringLinearGradient(for provider: ProviderID, isLowQuota: Bool, batteryDetail: SystemBatteryDetail? = nil) -> LinearGradient {
+    static func ringLinearGradient(for provider: ProviderID, isLowQuota: Bool, batteryDetail: SystemBatteryDetail? = nil, colorScheme: ColorScheme = .dark) -> LinearGradient {
         LinearGradient(
-            colors: silkColors(for: provider, isLowQuota: isLowQuota, batteryDetail: batteryDetail),
+            colors: silkColors(for: provider, isLowQuota: isLowQuota, batteryDetail: batteryDetail, colorScheme: colorScheme),
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -97,7 +112,7 @@ enum ProviderThemePalette {
         )
     }
 
-    static func accentColor(for provider: ProviderID, isLowQuota: Bool, batteryDetail: SystemBatteryDetail? = nil) -> Color {
+    static func accentColor(for provider: ProviderID, isLowQuota: Bool, batteryDetail: SystemBatteryDetail? = nil, colorScheme: ColorScheme = .dark) -> Color {
         if isLowQuota { return Color(red: 1.00, green: 0.23, blue: 0.19) }
         switch provider {
         case .antigravity: return Color(red: 0.26, green: 0.52, blue: 0.96)
@@ -107,9 +122,13 @@ enum ProviderThemePalette {
         case .workbuddy: return Color(red: 0.00, green: 0.78, blue: 0.54)
         case .battery:
             if let detail = batteryDetail, detail.isWarningAmber {
-                return Color(red: 1.00, green: 0.68, blue: 0.08)
+                return colorScheme == .light
+                    ? Color(red: 0.78, green: 0.39, blue: 0.00)
+                    : Color(red: 1.00, green: 0.68, blue: 0.08)
             }
-            return Color(red: 0.61, green: 0.91, blue: 0.10)
+            return colorScheme == .light
+                ? Color(red: 0.20, green: 0.45, blue: 0.00)
+                : Color(red: 0.61, green: 0.91, blue: 0.10)
         }
     }
 }
@@ -194,7 +213,7 @@ struct ActivityRingView: View {
             if haloRippleOpacity > 0.001 {
                 Circle()
                     .stroke(
-                        ProviderThemePalette.accentColor(for: provider, isLowQuota: false, batteryDetail: batteryDetail),
+                        ProviderThemePalette.accentColor(for: provider, isLowQuota: false, batteryDetail: batteryDetail, colorScheme: colorScheme),
                         lineWidth: max(1.8, lineWidth * 0.45)
                     )
                     .scaleEffect(haloRippleScale)
@@ -231,7 +250,7 @@ struct ActivityRingView: View {
                 } else {
                     activeRingBody
                         .shadow(
-                            color: ProviderThemePalette.accentColor(for: provider, isLowQuota: isLowQuota, batteryDetail: batteryDetail)
+                            color: ProviderThemePalette.accentColor(for: provider, isLowQuota: isLowQuota, batteryDetail: batteryDetail, colorScheme: colorScheme)
                                 .opacity(isRefillAnimating ? 0.85 : (colorScheme == .dark ? 0.32 : 0.18)),
                             radius: isRefillAnimating ? lineWidth * 1.15 : lineWidth * 0.45,
                             x: 0,
@@ -307,7 +326,7 @@ struct ActivityRingView: View {
                 .trim(from: 0, to: displayedFraction)
                 .rotation(.degrees(-90))
                 .stroke(
-                    ProviderThemePalette.ringLinearGradient(for: provider, isLowQuota: isLowQuota, batteryDetail: batteryDetail),
+                    ProviderThemePalette.ringLinearGradient(for: provider, isLowQuota: isLowQuota, batteryDetail: batteryDetail, colorScheme: colorScheme),
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .padding(lineWidth / 2.0)
@@ -316,7 +335,7 @@ struct ActivityRingView: View {
 
     @ViewBuilder
     private var batteryCenterGlyph: some View {
-        let accent = ProviderThemePalette.accentColor(for: .battery, isLowQuota: isLowQuota, batteryDetail: batteryDetail)
+        let accent = ProviderThemePalette.accentColor(for: .battery, isLowQuota: isLowQuota, batteryDetail: batteryDetail, colorScheme: colorScheme)
         if let detail = batteryDetail {
             switch detail.powerState {
             case .charging:

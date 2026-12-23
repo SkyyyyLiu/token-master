@@ -57,7 +57,7 @@ struct FrostedSurfaceModifier: ViewModifier {
                         LinearGradient(
                             colors: colorScheme == .dark
                                 ? [Color.white.opacity(0.08), Color.white.opacity(0.02)]
-                                : [Color.white.opacity(0.46), Color.white.opacity(0.24)],
+                                : [Color.white.opacity(0.32), Color.white.opacity(0.14)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -310,7 +310,7 @@ struct NativeAppLogoView: View {
         case .battery:
             Image(systemName: "battery.100percent")
                 .font(.system(size: size * 0.56, weight: .semibold))
-                .foregroundStyle(Color(red: 0.61, green: 0.91, blue: 0.10))
+                .foregroundStyle(colorScheme == .dark ? Color(red: 0.61, green: 0.91, blue: 0.10) : Color(red: 0.20, green: 0.45, blue: 0.00))
                 .frame(width: size, height: size)
         }
     }
