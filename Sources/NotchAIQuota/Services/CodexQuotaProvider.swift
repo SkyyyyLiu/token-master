@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 final class CodexQuotaProvider {
     private let sessionsRoot: URL
@@ -19,12 +20,12 @@ final class CodexQuotaProvider {
         // 2. If forced refresh and local data is older than 5 minutes (or missing), try official read-only codex app-server
         if forceLiveRPC || localResult == nil || (now.timeIntervalSince(localResult!.timestamp) > 300) {
             if let live = await Self.fetchViaReadOnlyAppServer() {
-                return Self.buildSnapshot(from: live, sourceNote: "Codex 官方只读接口实时同步", now: now)
+                return Self.buildSnapshot(from: live, sourceNote: "Codex 官方只读接口实时同步", now: Date())
             }
         }
 
         if let local = localResult {
-            return Self.buildSnapshot(from: local, sourceNote: "本地 ~/.codex 会话实时解析", now: now)
+            return Self.buildSnapshot(from: local, sourceNote: "本地 ~/.codex 会话额度记录", now: Date())
         }
 
         return ToolQuotaSnapshot(
@@ -50,7 +51,7 @@ final class CodexQuotaProvider {
         )
     }
 
-    private struct ParsedCodexLimits {
+    struct ParsedCodexLimits {
         let planType: String?
         let primaryUsedPercent: Double?
         let primaryWindowMinutes: Int?
@@ -59,110 +60,101 @@ final class CodexQuotaProvider {
         let secondaryWindowMinutes: Int?
         let secondaryResetsAt: Date?
         let timestamp: Date
+        var primaryDisabled: Bool = false
+        var secondaryDisabled: Bool = false
     }
 
-    private static func buildSnapshot(from data: ParsedCodexLimits, sourceNote: String, now: Date) -> ToolQuotaSnapshot {
-        var buckets: [QuotaBucket] = []
-
-        var primaryRemaining: Double?
-        var primaryReset: Date?
-
-        if let used = data.primaryUsedPercent {
-            let rem = max(0, min(1, (100.0 - used) / 100.0))
-            // If reset date is already in the past, quota has reset to 100%
-            let effectiveRem: Double
-            let effectiveReset: Date?
-            if let reset = data.primaryResetsAt, reset <= now {
-                effectiveRem = 1.0
-                effectiveReset = nil
-            } else {
-                effectiveRem = rem
-                effectiveReset = data.primaryResetsAt
-            }
-            primaryRemaining = effectiveRem
-            primaryReset = effectiveReset
-
-            let windowLabel: String
-            if let mins = data.primaryWindowMinutes {
-                windowLabel = mins >= 60 ? "\(mins / 60) 小时窗口" : "\(mins) 分钟窗口"
-            } else {
-                windowLabel = "5 小时窗口"
-            }
-            buckets.append(QuotaBucket(
-                id: "primary",
-                label: windowLabel,
-                remainingFraction: effectiveRem,
-                resetDate: effectiveReset,
-                windowMinutes: data.primaryWindowMinutes,
-                subtitle: effectiveReset != nil ? "重置于 \(TimeFormatters.exactResetClock(effectiveReset))" : "窗口已重置"
-            ))
+    /// Actual shortest applicable window drives the ring. Only a confirmed exhausted
+    /// longer window from the same account blocks a shorter one (never a lower positive balance).
+    static func buildSnapshot(from data: ParsedCodexLimits, sourceNote: String, now: Date) -> ToolQuotaSnapshot {
+        struct Reading {
+            let bucket: QuotaBucket
+            let minutes: Int
+            let title: String
+            let expired: Bool
+            let disabled: Bool
         }
-
-        var secondarySummary = "5h 窗口正常"
-        var secondaryRemaining: Double?
-        var secondaryResetEffective: Date?
-        if let used = data.secondaryUsedPercent {
-            let rem = max(0, min(1, (100.0 - used) / 100.0))
-            let effectiveRem: Double
-            let effectiveReset: Date?
-            if let reset = data.secondaryResetsAt, reset <= now {
-                effectiveRem = 1.0
-                effectiveReset = nil
-            } else {
-                effectiveRem = rem
-                effectiveReset = data.secondaryResetsAt
+        let cached = now.timeIntervalSince(data.timestamp) > 300
+        func makeReading(id: String, used: Double?, duration: Int?, defaultDuration: Int, reset: Date?, disabled: Bool) -> Reading? {
+            guard let used, used.isFinite, used >= 0, used <= 100 else { return nil }
+            let minutes = (duration ?? 0) > 0 ? duration! : defaultDuration
+            let title: String
+            switch minutes {
+            case 10080: title = "周"
+            case let m where m % 1440 == 0: title = "\(m / 1440) 天"
+            case let m where m % 60 == 0: title = "\(m / 60) 小时"
+            default: title = "\(minutes) 分钟"
             }
-            secondaryRemaining = effectiveRem
-            secondaryResetEffective = effectiveReset
-            let pct = Int((effectiveRem * 100).rounded())
-            secondarySummary = "周剩余 \(pct)%"
-
-            buckets.append(QuotaBucket(
-                id: "secondary",
-                label: "7 天周窗口",
-                remainingFraction: effectiveRem,
-                resetDate: effectiveReset,
-                windowMinutes: data.secondaryWindowMinutes,
-                subtitle: effectiveReset != nil ? "重置于 \(TimeFormatters.exactResetClock(effectiveReset))" : "周窗口已重置"
-            ))
-        }
-
-        // The ring must reflect the binding constraint: if the weekly window is lower than the 5h window
-        // (e.g. weekly cap exhausted), Codex blocks usage even though the 5h window still has room.
-        if let sRem = secondaryRemaining, let pRem = primaryRemaining, sRem < pRem {
-            primaryRemaining = sRem
-            primaryReset = secondaryResetEffective
-            secondarySummary = sRem <= 0.005 ? "周额度已用尽" : "周额度紧张 · 剩余 \(Int((sRem * 100).rounded()))%"
-        } else if primaryRemaining == nil, let sRem = secondaryRemaining {
-            primaryRemaining = sRem
-            primaryReset = secondaryResetEffective
-        }
-
-        // Weekly cap gone => the 5h window is effectively 0 too (Codex blocks all usage)
-        if let sRem = secondaryRemaining, sRem <= 0.005,
-           let idx = buckets.firstIndex(where: { $0.id == "primary" }) {
-            buckets[idx] = QuotaBucket(
-                id: "primary",
-                label: buckets[idx].label,
-                remainingFraction: 0,
-                resetDate: secondaryResetEffective,
-                windowMinutes: buckets[idx].windowMinutes,
-                subtitle: "周额度耗尽，5 小时额度同步归零",
-                isDisabled: true
+            let expired = reset.map { $0 <= now } ?? false
+            let unavailable = expired || disabled
+            let subtitle: String
+            if disabled { subtitle = "该窗口未启用" }
+            else if expired { subtitle = "重置时间已到，等待实时确认" }
+            else if let reset { subtitle = "重置于 \(TimeFormatters.exactResetClock(reset))" }
+            else { subtitle = "尚无重置时间" }
+            return Reading(
+                bucket: QuotaBucket(id: id, label: title + "窗口",
+                                    remainingFraction: unavailable ? 0 : (100 - used) / 100,
+                                    resetDate: unavailable ? nil : reset, windowMinutes: minutes,
+                                    subtitle: subtitle, isDisabled: disabled, isUnavailable: unavailable),
+                minutes: minutes, title: title, expired: expired, disabled: disabled
             )
         }
 
-        let primaryPctText: String
-        if let rem = primaryRemaining {
-            primaryPctText = "\(Int((rem * 100).rounded()))%"
-        } else {
-            primaryPctText = "--"
+        let readings = [
+            makeReading(id: "primary", used: data.primaryUsedPercent, duration: data.primaryWindowMinutes,
+                        defaultDuration: 300, reset: data.primaryResetsAt, disabled: data.primaryDisabled),
+            makeReading(id: "secondary", used: data.secondaryUsedPercent, duration: data.secondaryWindowMinutes,
+                        defaultDuration: 10080, reset: data.secondaryResetsAt, disabled: data.secondaryDisabled)
+        ].compactMap { $0 }.sorted { $0.minutes < $1.minutes }
+        var buckets = readings.map { $0.bucket }
+        var primaryRemaining: Double?
+        var primaryReset: Date?
+        var secondarySummary = "无有效额度窗口"
+
+        // An expired known short window is not absent; do not silently fall back or infer 100%.
+        if let shortest = readings.first(where: { !$0.disabled }) {
+            let otherReadings = readings.filter { $0.bucket.id != shortest.bucket.id && !$0.disabled }
+            let blockedBy = otherReadings.filter {
+                $0.minutes > shortest.minutes && !$0.expired && $0.bucket.remainingFraction == 0
+            }
+            if !blockedBy.isEmpty {
+                let exhausted = readings.filter { !$0.disabled && !$0.expired && $0.bucket.remainingFraction == 0 }
+                primaryRemaining = 0
+                // Effective recovery requires every exhausted window to refill, not merely the first one.
+                primaryReset = exhausted.allSatisfy { $0.bucket.resetDate != nil }
+                    ? exhausted.compactMap { $0.bucket.resetDate }.max() : nil
+                let names = blockedBy.map { $0.title }.joined(separator: " / ")
+                secondarySummary = names + "额度已耗尽 · 短窗受限"
+                if let index = buckets.firstIndex(where: { $0.id == shortest.bucket.id }) {
+                    buckets[index] = QuotaBucket(id: shortest.bucket.id, label: shortest.bucket.label,
+                                                remainingFraction: 0, resetDate: nil, windowMinutes: shortest.minutes,
+                                                subtitle: names + "额度耗尽，短窗暂不可用", isDisabled: true)
+                }
+            } else if shortest.expired {
+                secondarySummary = shortest.title + "额度待实时确认"
+            } else {
+                primaryRemaining = shortest.bucket.remainingFraction
+                primaryReset = shortest.bucket.resetDate
+                if let next = otherReadings.first {
+                    secondarySummary = next.expired ? next.title + "额度待确认"
+                        : next.title + "剩余 " + percentageText(next.bucket.remainingFraction)
+                } else {
+                    secondarySummary = shortest.title + "额度"
+                }
+            }
         }
 
+        if cached { secondarySummary += " · 旧记录" }
+        let primaryPctText = primaryRemaining.map {
+            (cached ? "≈" : "") + percentageText($0)
+        } ?? "待确认"
         let timeText: String
         if let reset = primaryReset {
             timeText = TimeFormatters.shortCountdown(to: reset, now: now)
-        } else if primaryRemaining == 1.0 {
+        } else if primaryRemaining == nil {
+            timeText = "待刷新"
+        } else if primaryRemaining == 1.0 && !cached {
             timeText = "满额"
         } else {
             timeText = "--"
@@ -185,8 +177,13 @@ final class CodexQuotaProvider {
             workBuddyTodayCredits: nil,
             workBuddyRecentSessions: [],
             updatedAt: data.timestamp,
-            sourceNote: sourceNote
+            sourceNote: cached ? sourceNote + "（最后读数超过 5 分钟）" : sourceNote
         )
+    }
+
+    private static func percentageText(_ remaining: Double) -> String {
+        if remaining > 0 && remaining < 0.01 { return "<1%" }
+        return "\(Int((remaining * 100).rounded()))%"
     }
 
     private static func readLatestSessionRateLimits(root: URL) -> ParsedCodexLimits? {
@@ -271,7 +268,9 @@ final class CodexQuotaProvider {
             secondaryUsedPercent: sUsed,
             secondaryWindowMinutes: sWin,
             secondaryResetsAt: sReset,
-            timestamp: ts
+            timestamp: ts,
+            primaryDisabled: (primary?["disabled"] ?? primary?["isDisabled"]) as? Bool ?? false,
+            secondaryDisabled: (secondary?["disabled"] ?? secondary?["isDisabled"]) as? Bool ?? false
         )
     }
 
@@ -294,10 +293,9 @@ final class CodexQuotaProvider {
 
             let inPipe = Pipe()
             let outPipe = Pipe()
-            let errPipe = Pipe()
             proc.standardInput = inPipe
             proc.standardOutput = outPipe
-            proc.standardError = errPipe
+            proc.standardError = FileHandle.nullDevice
 
             do {
                 try proc.run()
@@ -305,55 +303,53 @@ final class CodexQuotaProvider {
                 return nil
             }
 
-            let initReq = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"notch-ai-quota","version":"1.0.0"}}}"# + "\n"
-            let rlReq = #"{"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read","params":{}}"# + "\n"
-
-            if let d1 = initReq.data(using: .utf8) { inPipe.fileHandleForWriting.write(d1) }
-            if let d2 = rlReq.data(using: .utf8) { inPipe.fileHandleForWriting.write(d2) }
-            try? inPipe.fileHandleForWriting.close()
-
-            let deadline = Date().addingTimeInterval(4.5)
-            var collected = Data()
+            defer {
+                try? inPipe.fileHandleForWriting.close()
+                if proc.isRunning { proc.terminate() }
+            }
             let handle = outPipe.fileHandleForReading
-
-            while Date() < deadline {
-                let chunk = handle.availableData
-                if chunk.isEmpty {
-                    if !proc.isRunning { break }
-                    try? await Task.sleep(nanoseconds: 50_000_000)
-                    continue
-                }
-                collected.append(chunk)
-                if let text = String(data: collected, encoding: .utf8),
-                   text.contains(#""id":2"#) || text.contains(#""id": 2"#) {
-                    break
-                }
+            var buffer = Data()
+            func send(_ message: String) throws {
+                try inPipe.fileHandleForWriting.write(contentsOf: Data((message + "\n").utf8))
             }
-
-            if proc.isRunning {
-                proc.terminate()
+            func receive(id: Int, seconds: TimeInterval) -> [String: Any]? {
+                let deadline = Date().addingTimeInterval(seconds)
+                while Date() < deadline {
+                    while let newline = buffer.firstIndex(of: 10) {
+                        let line = Data(buffer.prefix(upTo: newline))
+                        buffer.removeSubrange(...newline)
+                        if let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                           intValue(obj["id"]) == id { return obj }
+                    }
+                    let remaining = max(1, Int32(deadline.timeIntervalSinceNow * 1000))
+                    var fd = pollfd(fd: handle.fileDescriptor, events: Int16(POLLIN), revents: 0)
+                    let ready = Darwin.poll(&fd, 1, remaining)
+                    guard ready > 0 else { return nil }
+                    // FileHandle.read(upToCount:) may wait for additional bytes on a pipe.
+                    // POSIX read after poll returns available bytes without waiting for EOF.
+                    var bytes = [UInt8](repeating: 0, count: 32768)
+                    let count = bytes.withUnsafeMutableBytes {
+                        Darwin.read(handle.fileDescriptor, $0.baseAddress, $0.count)
+                    }
+                    guard count > 0 else { return nil }
+                    buffer.append(contentsOf: bytes.prefix(count))
+                }
+                return nil
             }
-
-            guard let output = String(data: collected, encoding: .utf8) else { return nil }
-            let iso = ISO8601DateFormatter()
-            let isoFallback = ISO8601DateFormatter()
-
-            for line in output.split(separator: "\n") {
-                guard let lineData = String(line).data(using: .utf8),
-                      let obj = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any],
-                      let idVal = intValue(obj["id"]), idVal == 2,
-                      let result = obj["result"] as? [String: Any]
-                else { continue }
-
+            do {
+                try send(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"notch-ai-quota","version":"1.0.0"}}}"#)
+                guard let initialization = receive(id: 1, seconds: 5), initialization["error"] == nil else { return nil }
+                try send(#"{"jsonrpc":"2.0","method":"initialized"}"#)
+                try send(#"{"jsonrpc":"2.0","id":2,"method":"account/rateLimits/read","params":{}}"#)
+                guard let response = receive(id: 2, seconds: 10),
+                      let result = response["result"] as? [String: Any] else { return nil }
                 let rlDict = (result["rateLimits"] as? [String: Any])
-                    ?? (result["rate_limits"] as? [String: Any])
-                    ?? result
-
-                if let parsed = parseRateLimitDict(rlDict, timestampStr: nil, fallbackDate: Date(), iso: iso, isoFallback: isoFallback) {
-                    return parsed
-                }
+                    ?? (result["rate_limits"] as? [String: Any]) ?? result
+                return parseRateLimitDict(rlDict, timestampStr: nil, fallbackDate: Date(),
+                                          iso: ISO8601DateFormatter(), isoFallback: ISO8601DateFormatter())
+            } catch {
+                return nil
             }
-            return nil
         }.value
     }
 

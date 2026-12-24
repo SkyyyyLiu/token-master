@@ -20,6 +20,7 @@ let package = Package(
                 .linkedFramework("Security"),
                 .linkedFramework("ServiceManagement")
             ]
-        )
+        ),
+        .testTarget(name: "NotchAIQuotaTests", dependencies: ["NotchAIQuota"])
     ]
 )

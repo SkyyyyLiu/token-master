@@ -224,7 +224,7 @@ final class QuotaMonitor: ObservableObject {
         let weeklyRefilled: Bool = {
             let oldWeekly = old.buckets.first(where: { $0.windowMinutes == 10080 })
             let newWeekly = newSnap.buckets.first(where: { $0.windowMinutes == 10080 })
-            if let ow = oldWeekly, let nw = newWeekly, (nw.remainingFraction - ow.remainingFraction) >= 0.12 {
+            if let ow = oldWeekly, let nw = newWeekly, !ow.isUnavailable, !nw.isUnavailable, (nw.remainingFraction - ow.remainingFraction) >= 0.12 {
                 return true
             }
             return false

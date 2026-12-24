@@ -565,14 +565,14 @@ struct ExpandedPopoverView: View {
     private func bucketsListCard(buckets: [QuotaBucket], provider: ProviderID) -> some View {
         VStack(spacing: 8) {
             ForEach(Array(buckets.enumerated()), id: \.element.id) { idx, bucket in
-                let bucketDead = bucket.isDisabled || bucket.remainingFraction <= 0.005
+                let bucketDead = bucket.isDisabled || bucket.isUnavailable || bucket.remainingFraction <= 0.005
                 let bucketLow = bucket.remainingFraction <= settings.lowQuotaThreshold && !bucketDead
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(bucket.label)
                             .font(.system(size: 11.5, weight: .semibold))
                         Spacer()
-                        Text("\(bucket.remainingPercent)%")
+                        Text(bucket.isUnavailable ? "--" : (provider == .codex && bucket.remainingFraction > 0 && bucket.remainingFraction < 0.01 ? "<1%" : "\(bucket.remainingPercent)%"))
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(bucketDead ? Color.secondary : (bucketLow ? Color.red : .primary))
@@ -584,6 +584,9 @@ struct ExpandedPopoverView: View {
                         }
                     }
 
+                    if bucket.isUnavailable {
+                        Capsule().fill(Color.primary.opacity(0.08)).frame(height: 5)
+                    } else {
                     QuotaProgressBarView(
                         provider: provider,
                         fraction: bucket.remainingFraction,
@@ -593,6 +596,7 @@ struct ExpandedPopoverView: View {
                     )
                     .grayscale(bucketDead ? 1.0 : 0.0)
                     .opacity(bucketDead ? 0.55 : 1.0)
+                    }
 
                     if let sub = bucket.subtitle {
                         Text(sub)
