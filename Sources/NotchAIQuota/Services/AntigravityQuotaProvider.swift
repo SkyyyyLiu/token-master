@@ -227,21 +227,24 @@ final class AntigravityQuotaProvider {
 
         guard !buckets.isEmpty else { return nil }
 
-        // Choose the most informative primary ring bucket:
-        // Prefer 5h buckets (pick the one with lowest remaining fraction, or Gemini 5h if tied)
-        let fiveHourBuckets = buckets.filter { $0.windowMinutes == 300 }
-        let primary: QuotaBucket
-        if let urgent5h = fiveHourBuckets.min(by: { $0.remainingFraction < $1.remainingFraction }) {
-            primary = urgent5h
-        } else {
-            primary = buckets.min(by: { $0.remainingFraction < $1.remainingFraction }) ?? buckets[0]
-        }
+        // Choose the most informative primary ring bucket.
+        // IMPORTANT: ignore buckets flagged `disabled` (e.g. Gemini 5h limit shows a stale 98% while the weekly cap is 0%).
+        // The real binding constraint is the lowest *active* window across all model groups; ties prefer the 5h window.
+        let activeBuckets = buckets.filter { !$0.isDisabled }
+        let candidates = activeBuckets.isEmpty ? buckets : activeBuckets
+        let primary: QuotaBucket = candidates.min(by: { a, b in
+            if abs(a.remainingFraction - b.remainingFraction) > 0.0005 {
+                return a.remainingFraction < b.remainingFraction
+            }
+            return (a.windowMinutes ?? 99999) < (b.windowMinutes ?? 99999)
+        }) ?? buckets[0]
 
-        // Pair with matching weekly bucket for clean secondary caption (e.g. "周剩余 94%")
-        let weeklyBuckets = buckets.filter { $0.windowMinutes == 10080 }
         let secondaryText: String
-        if let matchingWeekly = weeklyBuckets.first(where: { $0.id.hasPrefix(primary.id.split(separator: "-").first.map(String.init) ?? "") })
-            ?? weeklyBuckets.min(by: { $0.remainingFraction < $1.remainingFraction }) {
+        if primary.windowMinutes == 10080 {
+            secondaryText = primary.remainingFraction <= 0.005
+                ? "\(primary.label.components(separatedBy: " · ").first ?? "") 周额度已用尽"
+                : "\(primary.label.components(separatedBy: " · ").first ?? "") 周剩余"
+        } else if let matchingWeekly = buckets.first(where: { $0.windowMinutes == 10080 && !$0.isDisabled && $0.id.hasPrefix(primary.id.split(separator: "-").first.map(String.init) ?? "") }) {
             secondaryText = "周剩余 \(matchingWeekly.remainingPercent)%"
         } else if let reset = primary.resetDate {
             secondaryText = "重置于 \(TimeFormatters.exactResetClock(reset))"
@@ -319,8 +322,11 @@ final class AntigravityQuotaProvider {
             now: now
         )
 
+        let isDisabled = (item["disabled"] as? Bool) ?? false
         let subtitle: String
-        if let reset = resetDate {
+        if isDisabled {
+            subtitle = "已停用 · 周额度耗尽，5 小时限额暂不适用"
+        } else if let reset = resetDate {
             subtitle = "重置于 \(TimeFormatters.exactResetClock(reset))"
         } else if frac >= 0.995 {
             subtitle = "满额可用，尚未开始计时"
@@ -335,7 +341,8 @@ final class AntigravityQuotaProvider {
             remainingFraction: frac,
             resetDate: resetDate,
             windowMinutes: windowMinutes,
-            subtitle: subtitle
+            subtitle: subtitle,
+            isDisabled: isDisabled
         )
     }
 

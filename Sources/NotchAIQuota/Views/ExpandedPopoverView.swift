@@ -563,11 +563,11 @@ struct ExpandedPopoverView: View {
                         Text(bucket.label)
                             .font(.system(size: 11.5, weight: .semibold))
                         Spacer()
-                        Text("\(bucket.remainingPercent)%")
+                        Text(bucket.isDisabled ? "已停用" : "\(bucket.remainingPercent)%")
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(bucketLow ? Color.red : .primary)
-                        if let reset = bucket.resetDate {
+                            .foregroundStyle(bucket.isDisabled ? Color.secondary : (bucketLow ? Color.red : .primary))
+                        if let reset = bucket.resetDate, !bucket.isDisabled {
                             Text("· \(TimeFormatters.shortCountdown(to: reset, now: monitor.tickNow))")
                                 .font(.system(size: 10.5, weight: .medium, design: .rounded))
                                 .monospacedDigit()

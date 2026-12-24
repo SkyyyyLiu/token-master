@@ -129,6 +129,8 @@ struct QuotaBucket: Identifiable, Equatable {
     let resetDate: Date?
     let windowMinutes: Int?
     let subtitle: String?
+    /// True when the provider marks this window as not currently applicable (e.g. 5h limit while weekly cap is exhausted)
+    var isDisabled: Bool = false
 
     var remainingPercent: Int {
         Int((max(0, min(1, remainingFraction)) * 100).rounded())
