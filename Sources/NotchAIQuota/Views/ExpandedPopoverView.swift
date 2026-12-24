@@ -287,6 +287,12 @@ struct ExpandedPopoverView: View {
         let snap = monitor.snapshot(for: provider)
         let urgency = monitor.lowQuotaUrgency(snap)
         let low = urgency > 0
+        // Fully exhausted (0%) quota windows are shown in monochrome in the detail card
+        let exhausted: Bool = {
+            guard case .ok = snap.status, provider != .deepseek, provider != .workbuddy, provider != .battery,
+                  let f = snap.primaryRemainingFraction else { return false }
+            return f <= 0.005
+        }()
 
         return VStack(alignment: .leading, spacing: 9) {
             // Compact Hero Header Row (Ring + Core Numbers + Quick Glass Action Buttons)
@@ -294,8 +300,8 @@ struct ExpandedPopoverView: View {
                 ActivityRingView(
                     provider: provider,
                     fraction: snap.primaryRemainingFraction,
-                    isLowQuota: low,
-                    lowQuotaUrgency: urgency,
+                    isLowQuota: low && !exhausted,
+                    lowQuotaUrgency: exhausted ? 0 : urgency,
                     diameter: 56,
                     lineWidth: 7.4,
                     showLogoInside: true,
@@ -305,6 +311,8 @@ struct ExpandedPopoverView: View {
                     refillEvent: monitor.activeRefillEvents[provider],
                     batteryDetail: snap.batteryDetail
                 )
+                .grayscale(exhausted ? 1.0 : 0.0)
+                .opacity(exhausted ? 0.8 : 1.0)
 
                 VStack(alignment: .leading, spacing: 2.5) {
                     HStack(spacing: 5) {
@@ -327,8 +335,8 @@ struct ExpandedPopoverView: View {
                         Text(snap.primaryValueText)
                             .font(.system(size: 20, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(low ? Color.red : .primary)
-                            .urgentBreathing(urgency)
+                            .foregroundStyle(exhausted ? Color.secondary : (low ? Color.red : .primary))
+                            .urgentBreathing(exhausted ? 0 : urgency)
 
                         if let unit = snap.primaryUnitText, case .ok = snap.status {
                             Text(unit)
@@ -406,7 +414,7 @@ struct ExpandedPopoverView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
-            .background(innerGlassTile(cornerRadius: 14, isLow: low))
+            .background(innerGlassTile(cornerRadius: 14, isLow: low && !exhausted))
 
             // Compact Detail Body
             switch snap.status {
@@ -557,21 +565,22 @@ struct ExpandedPopoverView: View {
     private func bucketsListCard(buckets: [QuotaBucket], provider: ProviderID) -> some View {
         VStack(spacing: 8) {
             ForEach(Array(buckets.enumerated()), id: \.element.id) { idx, bucket in
-                let bucketLow = bucket.remainingFraction <= settings.lowQuotaThreshold
+                let bucketDead = bucket.isDisabled || bucket.remainingFraction <= 0.005
+                let bucketLow = bucket.remainingFraction <= settings.lowQuotaThreshold && !bucketDead
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(bucket.label)
                             .font(.system(size: 11.5, weight: .semibold))
                         Spacer()
-                        Text(bucket.isDisabled ? "已停用" : "\(bucket.remainingPercent)%")
+                        Text("\(bucket.remainingPercent)%")
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(bucket.isDisabled ? Color.secondary : (bucketLow ? Color.red : .primary))
-                        if let reset = bucket.resetDate, !bucket.isDisabled {
+                            .foregroundStyle(bucketDead ? Color.secondary : (bucketLow ? Color.red : .primary))
+                        if let reset = bucket.resetDate {
                             Text("· \(TimeFormatters.shortCountdown(to: reset, now: monitor.tickNow))")
                                 .font(.system(size: 10.5, weight: .medium, design: .rounded))
                                 .monospacedDigit()
-                                .foregroundStyle(bucketLow ? Color.red : .secondary)
+                                .foregroundStyle(bucketDead ? Color.secondary.opacity(0.8) : (bucketLow ? Color.red : .secondary))
                         }
                     }
 
@@ -582,6 +591,8 @@ struct ExpandedPopoverView: View {
                         revealToken: revealToken,
                         animationDelay: Double(idx) * 0.055
                     )
+                    .grayscale(bucketDead ? 1.0 : 0.0)
+                    .opacity(bucketDead ? 0.55 : 1.0)
 
                     if let sub = bucket.subtitle {
                         Text(sub)

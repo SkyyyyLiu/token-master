@@ -138,6 +138,20 @@ final class CodexQuotaProvider {
             primaryReset = secondaryResetEffective
         }
 
+        // Weekly cap gone => the 5h window is effectively 0 too (Codex blocks all usage)
+        if let sRem = secondaryRemaining, sRem <= 0.005,
+           let idx = buckets.firstIndex(where: { $0.id == "primary" }) {
+            buckets[idx] = QuotaBucket(
+                id: "primary",
+                label: buckets[idx].label,
+                remainingFraction: 0,
+                resetDate: secondaryResetEffective,
+                windowMinutes: buckets[idx].windowMinutes,
+                subtitle: "周额度耗尽，5 小时额度同步归零",
+                isDisabled: true
+            )
+        }
+
         let primaryPctText: String
         if let rem = primaryRemaining {
             primaryPctText = "\(Int((rem * 100).rounded()))%"

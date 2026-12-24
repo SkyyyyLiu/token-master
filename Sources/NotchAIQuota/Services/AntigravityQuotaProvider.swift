@@ -190,6 +190,7 @@ final class AntigravityQuotaProvider {
                 let rawGroupName = (group["name"] as? String) ?? "模型组 \(gIdx + 1)"
                 let shortGroup = Self.shortenGroupName(rawGroupName)
                 if let groupBuckets = group["buckets"] as? [[String: Any]] {
+                    var groupParsed: [QuotaBucket] = []
                     // Sort so 5h window appears before weekly within each group
                     let sortedRaw = groupBuckets.sorted { a, b in
                         let wa = (a["window"] as? String) ?? ""
@@ -200,7 +201,26 @@ final class AntigravityQuotaProvider {
                     }
                     for (bIdx, bItem) in sortedRaw.enumerated() {
                         if let parsed = parseGroupBucket(bItem, groupShortName: shortGroup, index: gIdx * 10 + bIdx, now: now) {
-                            buckets.append(parsed)
+                            groupParsed.append(parsed)
+                        }
+                    }
+
+                    // If this model group's weekly cap is exhausted, EVERY window in the group is effectively 0.
+                    // The CLI keeps a stale "98%" on the disabled 5h bucket — never trust it.
+                    let weeklyExhausted = groupParsed.contains { $0.windowMinutes == 10080 && $0.remainingFraction <= 0.005 }
+                    for b in groupParsed {
+                        if weeklyExhausted && b.windowMinutes != 10080 {
+                            buckets.append(QuotaBucket(
+                                id: b.id,
+                                label: b.label,
+                                remainingFraction: 0,
+                                resetDate: groupParsed.first(where: { $0.windowMinutes == 10080 })?.resetDate,
+                                windowMinutes: b.windowMinutes,
+                                subtitle: "周额度耗尽，该组 5 小时额度同步归零",
+                                isDisabled: true
+                            ))
+                        } else {
+                            buckets.append(b)
                         }
                     }
                 }
@@ -230,13 +250,14 @@ final class AntigravityQuotaProvider {
         // Choose the most informative primary ring bucket.
         // IMPORTANT: ignore buckets flagged `disabled` (e.g. Gemini 5h limit shows a stale 98% while the weekly cap is 0%).
         // The real binding constraint is the lowest *active* window across all model groups; ties prefer the 5h window.
-        let activeBuckets = buckets.filter { !$0.isDisabled }
-        let candidates = activeBuckets.isEmpty ? buckets : activeBuckets
-        let primary: QuotaBucket = candidates.min(by: { a, b in
+        // Primary ring = the binding (lowest) window across all model groups. Exhausted groups now report 0 for
+        // every window, so no stale reading can leak through. Ties prefer the window that has a reset date.
+        let primary: QuotaBucket = buckets.min(by: { a, b in
             if abs(a.remainingFraction - b.remainingFraction) > 0.0005 {
                 return a.remainingFraction < b.remainingFraction
             }
-            return (a.windowMinutes ?? 99999) < (b.windowMinutes ?? 99999)
+            if (a.resetDate != nil) != (b.resetDate != nil) { return a.resetDate != nil }
+            return (a.windowMinutes ?? 99999) > (b.windowMinutes ?? 99999)
         }) ?? buckets[0]
 
         let secondaryText: String
