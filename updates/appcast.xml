@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+  <channel>
+    <title>Token Master 更新</title>
+    <sparkle:bundleIdentifier>local.antigravity.notch-ai-quota</sparkle:bundleIdentifier>
+    <link>https://github.com/SkyyyyLiu/token-master</link>
+    <item>
+      <title>Version 1.2.0</title>
+      <sparkle:version>4</sparkle:version>
+      <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Thu, 24 Dec 2026 13:42:34 GMT</pubDate>
+      <description>新增签名自动更新，后台检查、监控角标及手动下载安装；设置选中项使用深浅色适配的蓝色；保留 Codex 最短有效额度优先、长周期耗尽阻断逻辑。</description>
+      <enclosure url="https://github.com/SkyyyyLiu/token-master/releases/download/v1.2.0/Token-Master-v1.2.0-arm64.zip" length="3736187" type="application/octet-stream" sparkle:edSignature="HeMWnG0MpVnLqfTDpKcu8h2l6wGIShzQRI1RiYHj4FHpP1prHXSd4FWDEjfWIIo/D+S7EUyLwkxa42wT07FpDQ=="></enclosure>
+    </item>
+  </channel>
+</rss><!-- sparkle-signatures:
+edSignature: v+tCertwzqAdu2dPngPuARRPU2PKsWwi0qEEX3FV6r6Nbae/unsogfrgQ1R0vda1x0yBLzK4LZPAsbBTtTXpBQ==
+length: 1418
+-->
