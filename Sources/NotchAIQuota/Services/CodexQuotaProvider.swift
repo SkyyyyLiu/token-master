@@ -99,6 +99,8 @@ final class CodexQuotaProvider {
         }
 
         var secondarySummary = "5h 窗口正常"
+        var secondaryRemaining: Double?
+        var secondaryResetEffective: Date?
         if let used = data.secondaryUsedPercent {
             let rem = max(0, min(1, (100.0 - used) / 100.0))
             let effectiveRem: Double
@@ -110,6 +112,8 @@ final class CodexQuotaProvider {
                 effectiveRem = rem
                 effectiveReset = data.secondaryResetsAt
             }
+            secondaryRemaining = effectiveRem
+            secondaryResetEffective = effectiveReset
             let pct = Int((effectiveRem * 100).rounded())
             secondarySummary = "周剩余 \(pct)%"
 
@@ -121,6 +125,17 @@ final class CodexQuotaProvider {
                 windowMinutes: data.secondaryWindowMinutes,
                 subtitle: effectiveReset != nil ? "重置于 \(TimeFormatters.exactResetClock(effectiveReset))" : "周窗口已重置"
             ))
+        }
+
+        // The ring must reflect the binding constraint: if the weekly window is lower than the 5h window
+        // (e.g. weekly cap exhausted), Codex blocks usage even though the 5h window still has room.
+        if let sRem = secondaryRemaining, let pRem = primaryRemaining, sRem < pRem {
+            primaryRemaining = sRem
+            primaryReset = secondaryResetEffective
+            secondarySummary = sRem <= 0.005 ? "周额度已用尽" : "周额度紧张 · 剩余 \(Int((sRem * 100).rounded()))%"
+        } else if primaryRemaining == nil, let sRem = secondaryRemaining {
+            primaryRemaining = sRem
+            primaryReset = secondaryResetEffective
         }
 
         let primaryPctText: String
