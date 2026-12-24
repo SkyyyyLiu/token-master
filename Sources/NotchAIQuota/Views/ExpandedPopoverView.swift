@@ -5,6 +5,7 @@ struct ExpandedPopoverView: View {
     @Namespace private var glassTabNamespace
 
     @ObservedObject var monitor: QuotaMonitor
+    @ObservedObject var updates: AppUpdateManager
     @ObservedObject var settings: AppSettings
 
     @Binding var activeTab: PopoverTab
@@ -46,6 +47,8 @@ struct ExpandedPopoverView: View {
             if showSettings {
                 SettingsPopoverView(
                     settings: settings,
+                    updates: updates,
+                    onCheckForUpdates: { onClose(); updates.checkForUpdates() },
                     onSelectDockEdge: onSelectDockEdge,
                     onBack: { withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { showSettings = false } }
                 )
@@ -104,6 +107,26 @@ struct ExpandedPopoverView: View {
             .buttonStyle(.plain)
             .pointingHandCursor()
             .help("刷新（上次更新：\(TimeFormatters.relativeUpdated(monitor.lastRefreshDate, now: monitor.tickNow))）")
+
+            if let version = updates.availableVersion {
+                Button {
+                    onClose()
+                    updates.checkForUpdates()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 10, weight: .semibold))
+                        Text("v" + version).font(.system(size: 9.5, weight: .semibold))
+                    }
+                    .foregroundStyle(Color(red: 0.09, green: 0.43, blue: 0.96))
+                    .padding(.horizontal, 5)
+                    .frame(height: 24)
+                    .background(Color.blue.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .pointingHandCursor()
+                .help("查看新版内容并安装更新")
+                .accessibilityLabel("更新软件到 v" + version)
+            }
 
             // Highlighted Apple-Blue Liquid Glass circular settings button (clearly visible interactive control)
             Button {

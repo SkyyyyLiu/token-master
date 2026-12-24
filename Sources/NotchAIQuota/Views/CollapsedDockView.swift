@@ -47,6 +47,7 @@ private struct SymmetricNotchLayout: Layout {
 struct CollapsedDockView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var monitor: QuotaMonitor
+    @ObservedObject var updates: AppUpdateManager
     @ObservedObject var settings: AppSettings
 
     let dockEdge: DockEdge
@@ -148,6 +149,26 @@ struct CollapsedDockView: View {
         }
     }
 
+    @ViewBuilder
+    private var updateBadge: some View {
+        if let version = updates.availableVersion {
+            Button(action: onToggleOverview) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 5.5, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 9, height: 9)
+                    .background(Circle().fill(Color(red: 0.12, green: 0.52, blue: 0.98)))
+                    .overlay(Circle().strokeBorder(.white.opacity(0.8), lineWidth: 0.5))
+                    .padding(2)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Token Master v\(version) 可更新")
+            .accessibilityLabel("有软件更新 v\(version)")
+            .padding(.trailing, 1)
+        }
+    }
+
     // MARK: - 1. Side Docked Idle State: Sleek Curved Frosted Ear Tab
     private var sideCurvedEarTab: some View {
         let isLeft = (dockEdge == .leftEdge)
@@ -217,6 +238,7 @@ struct CollapsedDockView: View {
         .contentShape(Rectangle())
         .onTapGesture { onToggleOverview() }
         .pointingHandCursor()
+        .overlay(alignment: .topTrailing) { updateBadge }
         .padding(.vertical, 4)
         .padding(isLeft ? .trailing : .leading, 4)
     }
@@ -267,6 +289,7 @@ struct CollapsedDockView: View {
         )
         .contentShape(Rectangle())
         .onTapGesture { onToggleOverview() }
+        .overlay(alignment: .topTrailing) { updateBadge }
         .padding(.vertical, 4)
         .padding(.horizontal, 3)
     }
@@ -371,6 +394,8 @@ struct CollapsedDockView: View {
             .onTapGesture { onToggleOverview() }
             .pointingHandCursor()
 
+            .overlay(alignment: .topTrailing) { if rightProviders.isEmpty { updateBadge } }
+
             // Subview 1: Right Wing (flush against right side of physical notch)
             Group {
                 if !rightProviders.isEmpty {
@@ -390,6 +415,7 @@ struct CollapsedDockView: View {
                     .frostedGlass(cornerRadius: cornerR, material: .popover, shadowRadius: 3, shadowY: 1)
                     .contentShape(Rectangle())
                     .onTapGesture { onToggleOverview() }
+                    .overlay(alignment: .topTrailing) { updateBadge }
                 } else {
                     Color.clear.frame(width: 1, height: capsuleH)
                 }
@@ -421,6 +447,7 @@ struct CollapsedDockView: View {
         .frostedGlass(cornerRadius: cornerR, material: .popover, shadowRadius: 3, shadowY: 1)
         .contentShape(Rectangle())
         .onTapGesture { onToggleOverview() }
+        .overlay(alignment: .topTrailing) { updateBadge }
         .padding(.horizontal, 6)
         .padding(.top, 1)
         .padding(.bottom, 4)
@@ -436,6 +463,11 @@ struct CollapsedDockView: View {
             )
             .urgentBreathing(monitor.maxLowQuotaUrgency)
             .frame(width: 72, height: 4)
+            .overlay(alignment: .trailing) {
+                if updates.availableVersion != nil {
+                    Circle().fill(Color.blue).frame(width: 5, height: 5)
+                }
+            }
             .padding(.vertical, 4)
             .padding(.horizontal, 20)
             .contentShape(Rectangle())

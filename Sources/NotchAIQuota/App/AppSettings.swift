@@ -199,6 +199,7 @@ final class AppSettings: ObservableObject {
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
+        guard !AppUpdateManager.isLab else { return }
         if #available(macOS 13.0, *) {
             do {
                 if enabled {

@@ -4,9 +4,19 @@ import SwiftUI
 struct SettingsPopoverView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var settings: AppSettings
+    @ObservedObject var updates: AppUpdateManager
+    let onCheckForUpdates: () -> Void
 
     let onSelectDockEdge: (DockEdge) -> Void
     let onBack: () -> Void
+
+    // Only selected option labels in this settings page gain a deliberate blue accent.
+    // Use a light blue on dark glass, a deeper blue on light glass; retain weight and existing background.
+    private var selectedOptionColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.73, green: 0.88, blue: 1.0)
+            : Color(red: 0.04, green: 0.30, blue: 0.73)
+    }
 
     private let providerColumns = [
         GridItem(.flexible(), spacing: 6),
@@ -42,7 +52,7 @@ struct SettingsPopoverView: View {
                         } label: {
                             Text(edge.label)
                                 .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
-                                .foregroundStyle(selected ? .primary : .secondary)
+                                .foregroundStyle(selected ? selectedOptionColor : .secondary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 4.5)
                                 .background(LiquidGlassCapsuleBackground(isProminent: selected))
@@ -86,7 +96,7 @@ struct SettingsPopoverView: View {
                             } label: {
                                 Text(s.label)
                                     .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
-                                    .foregroundStyle(selected ? .primary : .secondary)
+                                    .foregroundStyle(selected ? selectedOptionColor : .secondary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 4.5)
                                     .background(LiquidGlassCapsuleBackground(isProminent: selected))
@@ -107,7 +117,7 @@ struct SettingsPopoverView: View {
                         } label: {
                             Text(label)
                                 .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
-                                .foregroundStyle(selected ? .primary : .secondary)
+                                .foregroundStyle(selected ? selectedOptionColor : .secondary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 4.5)
                                 .background(LiquidGlassCapsuleBackground(isProminent: selected))
@@ -148,6 +158,43 @@ struct SettingsPopoverView: View {
             Divider()
                 .opacity(0.22)
                 .padding(.top, 1)
+
+            settingSection(title: AppUpdateManager.settingsTitle) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("当前版本 v" + AppUpdateManager.currentVersion)
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(updates.statusText)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        Button(action: onCheckForUpdates) {
+                            Text(updates.availableVersion == nil ? "检查更新" : "查看更新")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(Color.blue)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background(Color.blue.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .pointingHandCursor()
+                        .disabled(!updates.isConfigured)
+                        .accessibilityIdentifier("tokenmaster-check-update")
+                    }
+                    Toggle("自动检查更新", isOn: Binding(
+                        get: { updates.automaticallyChecks },
+                        set: { updates.setAutomaticallyChecks($0) }
+                    )).toggleStyle(.switch).controlSize(.small).font(.system(size: 11))
+                    .disabled(!updates.isConfigured)
+                    .help("仅自动检查；下载和安装须手动确认")
+                    .accessibilityIdentifier("tokenmaster-auto-update")
+                }
+            }
+
+            Divider().opacity(0.22)
 
             // Creator copyright & clickable social links (matching FCPX Slim style)
             HStack(spacing: 6) {

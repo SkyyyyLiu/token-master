@@ -15,6 +15,7 @@ struct NotchAIQuotaEntry {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var monitor: QuotaMonitor!
+    private let updates = AppUpdateManager()
     private var windowController: DockedWindowController!
     private var statusItem: NSStatusItem?
     private var hideMenuItem: NSMenuItem?
@@ -26,11 +27,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isDisplaySleeping: Bool = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        monitor = QuotaMonitor(settings: .shared)
-        windowController = DockedWindowController(monitor: monitor, settings: .shared)
+        #if TOKEN_MASTER_UPDATE_LAB
+        if AppUpdateManager.isLab {
+            // An explicit laboratory-only appearance switch changes this app, never the system theme.
+            if CommandLine.arguments.contains("--update-lab-light") {
+                NSApp.appearance = NSAppearance(named: .aqua)
+            } else if CommandLine.arguments.contains("--update-lab-dark") {
+                NSApp.appearance = NSAppearance(named: .darkAqua)
+            }
+            // Independent bundle ID; no real AI quota requests, no login-item registration.
+            let defaults = UserDefaults.standard
+            if defaults.string(forKey: "dockEdge") == nil { defaults.set("right", forKey: "dockEdge") }
+        }
+        #endif
+        monitor = QuotaMonitor(settings: .shared, isLab: AppUpdateManager.isLab)
+        windowController = DockedWindowController(monitor: monitor, settings: .shared, updates: updates)
         setupFallbackMenuBarItem()
         observeSleepWakeForMenuBarAnimation()
         startMenuBarHourglassAnimation()
+        updates.start()
+        #if TOKEN_MASTER_UPDATE_LAB
+        if AppUpdateManager.isLab && CommandLine.arguments.contains("--update-lab-settings") {
+            windowController.showOverview()
+            windowController.showSettings = true
+            windowController.handleHostTabChanged()
+        }
+        #endif
     }
 
     private func setupFallbackMenuBarItem() {
@@ -50,6 +72,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let refreshItem = NSMenuItem(title: "立即刷新全部额度", action: #selector(refreshNow), keyEquivalent: "r")
         refreshItem.target = self
         menu.addItem(refreshItem)
+
+        let updatesItem = NSMenuItem(title: "检查软件更新…", action: #selector(checkSoftwareUpdates), keyEquivalent: "")
+        updatesItem.target = self
+        menu.addItem(updatesItem)
 
         let hideItem = NSMenuItem(title: "临时隐身（会议 / 演示）", action: #selector(toggleManualHide), keyEquivalent: "h")
         hideItem.target = self
@@ -82,6 +108,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func togglePanel() {
         windowController.toggleOverview()
+    }
+
+    @objc private func checkSoftwareUpdates() {
+        windowController.closePopover()
+        updates.checkForUpdates()
     }
 
     @objc private func refreshNow() {

@@ -26,6 +26,7 @@ final class DockedWindowController: ObservableObject {
 
     private let monitor: QuotaMonitor
     private let settings: AppSettings
+    let updates: AppUpdateManager
 
     private var capsulePanel: FloatingGlassPanel!
     private var popoverPanel: FloatingGlassPanel!
@@ -41,9 +42,10 @@ final class DockedWindowController: ObservableObject {
     private var visibilityTransitionID: Int = 0
     private var cancellables = Set<AnyCancellable>()
 
-    init(monitor: QuotaMonitor, settings: AppSettings) {
+    init(monitor: QuotaMonitor, settings: AppSettings, updates: AppUpdateManager) {
         self.monitor = monitor
         self.settings = settings
+        self.updates = updates
         self.currentScreen = Self.resolvePreferredScreen(strategy: settings.multiScreenStrategy)
 
         setupPanels()
@@ -722,6 +724,17 @@ final class DockedWindowController: ObservableObject {
             }
             .store(in: &cancellables)
 
+        updates.$availableVersion
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self, self.isExpanded else { return }
+                    self.positionPopover(animated: false)
+                }
+            }
+            .store(in: &cancellables)
+
         monitor.$snapshots
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
@@ -871,6 +884,7 @@ private struct CapsulePanelHostView: View {
     var body: some View {
         CollapsedDockView(
             monitor: monitor,
+            updates: controller.updates,
             settings: settings,
             dockEdge: settings.dockEdge,
             hasPhysicalNotch: controller.currentScreenHasNotch,
@@ -898,6 +912,7 @@ private struct PopoverPanelHostView: View {
     var body: some View {
         ExpandedPopoverView(
             monitor: monitor,
+            updates: controller.updates,
             settings: settings,
             activeTab: Binding(
                 get: { controller.activeTab },

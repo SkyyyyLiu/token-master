@@ -86,36 +86,30 @@ For deeper visual and engineering rationale, see [docs/DESIGN.md](docs/DESIGN.md
 
 ## 📦 Installation & Setup
 
-### Option 1: GUI Install (Recommended — Zero Terminal Commands Needed)
+### Option 1: GUI Installation and Manual Upgrade from v1.1.0
 
-Not familiar with the command line? You can install and open Token Master completely via mouse clicks:
+1. Download the latest arm64 archive from the [**Releases page**](https://github.com/SkyyyyLiu/token-master/releases/latest) ([v1.2.0 download](https://github.com/SkyyyyLiu/token-master/releases/download/v1.2.0/Token-Master-v1.2.0-arm64.zip); Apple Silicon Macs, macOS 14.0+).
+2. Double-click to unzip. If the old app is running, quit it first, then drag **Token Master.app** into **Applications** and confirm replacement. Do not delete existing preferences or Keychain data.
+3. Open the app. This release is ad-hoc macOS code-signed and protected by Sparkle Ed25519 update signatures, but **not signed with Apple Developer ID or notarized by Apple**. macOS may display a security prompt. Check the official download source and the SHA-256 published in the release. Only if you trust the source, use the system-provided **Open Anyway** option; if macOS reports damaged or unverifiable files, do not remove quarantine or disable system protections. Download again from the official release and check its hash.
+4. On first launch, Antigravity, Codex, DeepSeek, Claude, and laptop System Battery are shown (WorkBuddy hidden by default). Click ⚙️ to customize. Existing settings are retained; ad-hoc re-signing may prompt for renewed Keychain access.
 
-1. Download the latest `Token-Master-v1.1.0-arm64.zip` from the [**Releases page**](https://github.com/SkyyyyLiu/token-master/releases/latest) (Apple Silicon M1/M2/M3/M4 Macs, macOS 14.0+);
-2. **Double-click** the `.zip` file in Finder to unzip it, then drag **`Token Master.app`** into your **Applications** folder;
-3. Double-click `Token Master` to launch:
-   - Because this personal open-source app is not Apple-notarized, macOS will show a security prompt on first launch ("Apple could not verify..."). Click **Done** or **Cancel**;
-   - Open **System Settings → Privacy & Security**, scroll down to the **Security** section near the bottom, and click **Open Anyway** next to `"Token Master"` (confirm with Touch ID or password). It will launch normally from then on!
-4. On first launch, **Antigravity, Codex, DeepSeek, Claude**, and **System Battery** (auto-enabled on the far right on MacBooks, auto-hidden on desktop Macs; WorkBuddy hidden by default) are displayed. Click ⚙️ to customize items, docking, or **Launch at Login**.
+### Built-in Updates from v1.2.0
 
-> **Optional Terminal Fallback (Only if macOS says `"Token Master" is damaged and can't be opened`)**
-> On some macOS versions, downloaded unnotarized archives carry a quarantine flag that triggers a false "damaged" alert. Press `⌘ Command + Space`, type **Terminal**, press Return, and run this single line:
-> ```bash
-> xattr -cr "/Applications/Token Master.app"
-> ```
+**v1.1.0 does not include an updater; download and install v1.2.0 manually one last time.** From then on, by default the app checks on launch if about an hour has passed since the last check (or there has been no check), and runs approximate hourly background checks. A small blue ↑ appears on the notch/side capsule when a genuinely newer stable release is found; the overview displays its version. Settings → Software Update lets you check manually or disable automatic checks.
+
+[**Sparkle 2.11.1**](https://github.com/sparkle-project/Sparkle) verifies Ed25519 signatures for both the update feed and downloaded archive. Installation and restart require explicit user confirmation; source commits alone do not trigger updates. Failed network or signature checks preserve the existing app. Update signatures are not Apple notarization: macOS security confirmations may still occur.
+
+Update checks access the [GitHub HTTPS appcast](https://raw.githubusercontent.com/SkyyyyLiu/token-master/main/updates/appcast.xml); downloads use the corresponding GitHub Release URL after user approval. AI quotas, conversations, account data, and API keys are not sent to the update host, and Sparkle system profiling is disabled.
 
 ### Option 2: Build Locally from Source (Developers)
-Requirements: **macOS 14.0+**, **Xcode 15+ / Swift 5.9+** (zero third-party Swift Package dependencies; builds offline in ~6 seconds).
+
+Requirements: macOS 14.0+, Xcode / Command Line Tools compatible with the Swift 5.9 package manifest, and Python 3 for packaging. SwiftPM requires internet access on first resolution of pinned Sparkle 2.11.1. See [updates/README.md](updates/README.md) for the release and verification procedure.
 
 ```bash
 git clone https://github.com/SkyyyyLiu/token-master.git
 cd token-master
-
-# Build Release binary and assemble dist/Token Master.app
 ./scripts/build_app.sh
-
-# Install to Applications and launch
-cp -R "dist/Token Master.app" "/Applications/Token Master.app"
-open "/Applications/Token Master.app"
+# Produces dist/Token Master.app; quit the old version and use Finder to replace it.
 ```
 
 ---
@@ -143,11 +137,15 @@ Token Master is strictly **100% local-first, read-only, and zero-telemetry**:
 ## 🗂️ Project Structure
 
 ```text
-├── Package.swift                             # Swift Package manifest (zero third-party dependencies)
+├── Package.swift / Package.resolved          # SwiftPM manifest and pinned Sparkle dependency
 ├── Resources/                                # Native bundled assets (AppIcon.icns, official emblems)
 ├── scripts/
 │   ├── build_app.sh                          # One-step Release build & Token Master.app bundler
+│   ├── package_app.py                        # Bundle the app and Sparkle; verify code signature
+│   ├── prepare_appcast.py                    # Create and verify signed appcast
 │   └── make_icns_from_art.swift              # Borderless macOS Squircle icon cropper
+├── VERSION / BUILD_NUMBER                    # Release version and increasing build number
+├── updates/                                 # Public key, release instructions, signed feed
 ├── docs/
 │   ├── DESIGN.md                             # Detailed design rationale, motion curves & state machines
 │   └── images/                               # App icon & sanitized UI showcase images
@@ -163,7 +161,7 @@ Token Master is strictly **100% local-first, read-only, and zero-telemetry**:
 
 ## 📄 Copyright & Author
 
-© 2026 **胡子盖** · Open-sourced under the [MIT License](LICENSE). All AI product names and native icons belong to their respective owners.
+© 2026 **胡子盖** · Open-sourced under the [MIT License](LICENSE). All AI product names and native icons belong to their respective owners. Sparkle's [license and third-party notices](https://github.com/sparkle-project/Sparkle/blob/2.11.1/LICENSE) are also bundled with the app.
 
 - YouTube: [youtube.com/@胡子盖](https://www.youtube.com/@%E8%83%A1%E5%AD%90%E7%9B%96)
 - bilibili: [space.bilibili.com/218610189](https://space.bilibili.com/218610189)

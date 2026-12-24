@@ -2,7 +2,12 @@ import Foundation
 import Security
 
 enum KeychainHelper {
+    #if TOKEN_MASTER_UPDATE_LAB
+    private static let service = (Bundle.main.object(forInfoDictionaryKey: "TokenMasterUpdateLab") as? Bool == true)
+        ? "local.antigravity.notch-ai-quota.updatelab" : "local.antigravity.notch-ai-quota"
+    #else
     private static let service = "local.antigravity.notch-ai-quota"
+    #endif
 
     static func save(_ value: String, account: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)

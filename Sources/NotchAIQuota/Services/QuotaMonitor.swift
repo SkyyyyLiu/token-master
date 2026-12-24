@@ -23,6 +23,7 @@ final class QuotaMonitor: ObservableObject {
     private var lastResetTriggeredAt: [ProviderID: Date] = [:]
 
     private let settings: AppSettings
+    private let isLab: Bool
     private let codexProvider = CodexQuotaProvider()
     private let antigravityProvider = AntigravityQuotaProvider()
     private let deepSeekProvider = DeepSeekQuotaProvider()
@@ -35,8 +36,24 @@ final class QuotaMonitor: ObservableObject {
     private var clockTimer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, isLab: Bool = false) {
         self.settings = settings
+        #if TOKEN_MASTER_UPDATE_LAB
+        self.isLab = isLab
+        if isLab {
+            for (provider, value) in [(ProviderID.antigravity, 0.78), (.codex, 0.95), (.deepseek, 0.67), (.claude, 0.82), (.battery, 1.0)] {
+                var snapshot = ToolQuotaSnapshot.placeholder(for: provider)
+                snapshot.primaryRemainingFraction = value
+                snapshot.primaryValueText = "\(Int(value * 100))%"
+                snapshot.primaryTimeText = "演示"
+                snapshot.secondarySummaryText = "隔离测试 · 演示数据"
+                snapshots[provider] = snapshot
+            }
+            return
+        }
+        #else
+        self.isLab = false
+        #endif
 
         settings.$refreshIntervalSeconds
             .dropFirst()
@@ -152,7 +169,7 @@ final class QuotaMonitor: ObservableObject {
     }
 
     func refreshAll(forceLive: Bool = true) async {
-        guard !isRefreshing else { return }
+        guard !isLab, !isRefreshing else { return }
         isRefreshing = true
         defer {
             isRefreshing = false
@@ -314,28 +331,33 @@ final class QuotaMonitor: ObservableObject {
     }
 
     func refreshWorkBuddyOnly() async {
+        guard !isLab else { return }
         let snap = await workBuddyProvider.fetch(anchor: settings.workBuddyAnchor)
         snapshots[.workbuddy] = snap
         tickNow = Date()
     }
 
     func refreshDeepSeekOnly() async {
+        guard !isLab else { return }
         let snap = await deepSeekProvider.fetch()
         snapshots[.deepseek] = snap
         tickNow = Date()
     }
 
     func saveDeepSeekConfig(apiKey: String) {
+        guard !isLab else { return }
         _ = KeychainHelper.save(apiKey, account: DeepSeekQuotaProvider.keychainAccount)
         Task { await refreshDeepSeekOnly() }
     }
 
     func clearDeepSeekKey() {
+        guard !isLab else { return }
         KeychainHelper.delete(account: DeepSeekQuotaProvider.keychainAccount)
         Task { await refreshDeepSeekOnly() }
     }
 
     func saveWorkBuddyCalibration(remaining: Double, total: Double, expiresAt: Date?) {
+        guard !isLab else { return }
         let currentCumulative = snapshots[.workbuddy]?.workBuddyCumulativeDBCredits
             ?? workBuddyProvider.currentCumulativeCredits()
 

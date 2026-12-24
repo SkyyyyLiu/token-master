@@ -86,36 +86,30 @@
 
 ## 📦 安装与使用
 
-### 方式一：纯图形界面安装（推荐 · 全程无需打开终端命令行）
+### 方式一：图形界面安装与 v1.1.0 手动升级
 
-不会命令行也没关系，直接按以下 4 步鼠标点击即可完成安装：
+1. 从 [**Releases 页面**](https://github.com/SkyyyyLiu/token-master/releases/latest) 下载最新的 arm64 压缩包（[v1.2.0 下载](https://github.com/SkyyyyLiu/token-master/releases/download/v1.2.0/Token-Master-v1.2.0-arm64.zip)；适用于 Apple Silicon Mac、macOS 14.0+）。
+2. 双击解压。若旧版正在运行，先从 Token Master 菜单退出，再将 **Token Master.app** 拖入 **应用程序（Applications）** 并确认替换。不要删除现有偏好设置或钥匙串数据。
+3. 双击打开。当前发行包已作 ad-hoc 代码签名，并由 Sparkle 的 Ed25519 更新签名保护，但**尚未使用 Apple Developer ID 签名或经过 Apple 公证**。macOS 可能显示安全验证提示。先核实下载来源和 Release 公布的 SHA-256；只有在信任来源时才使用系统设置提供的「仍要打开」选项。如果系统报告文件损坏或无法验证，不要移除隔离标记或关闭系统保护；重新从官方 Release 下载并核对校验值。
+4. 首次运行默认展示 Antigravity、Codex、DeepSeek、Claude 及笔记本系统电量（WorkBuddy 默认隐藏）；点 ⚙️ 自由调整，现有设置会尽量保留。由于 ad-hoc 重签名，系统可能重新询问钥匙串访问权限。
 
-1. 前往本仓库 [**Releases 页面**](https://github.com/SkyyyyLiu/token-master/releases/latest) 下载最新压缩包 `Token-Master-v1.1.0-arm64.zip`（适用于 Apple Silicon M1/M2/M3/M4 系列 Mac，macOS 14.0+）；
-2. 在「访达（Finder）」中**双击**下载好的 `.zip` 文件解压，将里面的 **`Token Master.app`** 直接拖进左侧边栏的 **「应用程序（Applications）」** 文件夹；
-3. 双击打开 `Token Master`：
-   - 由于个人开源软件未经 Apple 付费公证，macOS 首次启动会弹窗提示「无法验证开发者 / Apple 无法检查是否包含恶意软件」，此时点 **「完成」** 或 **「取消」** 关闭弹窗；
-   - 打开苹果电脑的 **「系统设置（System Settings）」→「隐私与安全性（Privacy & Security）」**，向下滚动到最底部的「安全性」区域，会看到关于 `"Token Master"` 的提示，点击旁边的 **「仍要打开（Open Anyway）」** 并验证指纹/密码即可正常启动！
-4. 首次运行默认展示 **Antigravity、Codex、DeepSeek、Claude** 以及最右侧的 **系统电量**（仅 MacBook 笔记本自动开启，Mac mini / Mac Studio / iMac 等台式机自动隐藏；WorkBuddy 默认隐藏），点击胶囊右上角 ⚙️ 设置即可自由勾选开关、调整显示位置或开启「开机自启」。
+### v1.2.0 起：内置更新
 
-> **备选命令行放行（仅当系统提示「文件已损坏，无法打开」时使用）**
-> 个别 macOS 版本下载未公证压缩包时会附加隔离标记并误报「已损坏」。此时按下 `⌘ Command + Space` 打开聚焦搜索，输入 **「终端」** 回车打开，粘贴下面这一行再回车即可解除隔离标记并正常打开：
-> ```bash
-> xattr -cr "/Applications/Token Master.app"
-> ```
+**v1.1.0 尚未内置更新器，所以需要最后一次手动下载安装 v1.2.0。** 此后默认启动时检查更新（距离上次成功检查约一小时或从未检查时），并约每小时后台检查。发现真正的较新正式版本时，刘海/侧边胶囊出现小蓝色 ↑，详情面板显示版本；进入设置 → 软件更新，也可点击「检查更新」或关闭自动检查。
+
+更新由 [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle) 完成：对 GitHub 更新清单和下载归档验证 Ed25519 签名，用户明确点击并确认才会安装、重启。不会因源码提交而提示更新，也不会在后台擅自安装。失联或签名无效时，原 App 保留。自动更新不等于 Apple 公证；首次安装或升级仍有可能遇到系统安全确认。
+
+更新检查只访问 [GitHub HTTPS 更新清单](https://raw.githubusercontent.com/SkyyyyLiu/token-master/main/updates/appcast.xml)，用户确认后才访问对应 GitHub Releases 下载地址；不会向更新源上传 AI 额度、对话、账户或 API Key，也不启用 Sparkle 系统配置分析。
 
 ### 方式二：从源码本地编译打包（开发者）
-环境要求：**macOS 14.0+**、**Xcode 15+ / Swift 5.9+**（零第三方 Swift Package 依赖，全离线编译约 6 秒）。
+
+环境要求：macOS 14.0+、可编译 Swift 5.9 Package manifest 的 Xcode / Command Line Tools；SwiftPM 首次解析时需联网获取固定版本 Sparkle 2.11.1，Python 3 用于打包。更新维护与验证流程见 [updates/README.md](updates/README.md)。
 
 ```bash
 git clone https://github.com/SkyyyyLiu/token-master.git
 cd token-master
-
-# 编译 Release 版本并自动组装 dist/Token Master.app
 ./scripts/build_app.sh
-
-# 安装到应用程序文件夹并启动
-cp -R "dist/Token Master.app" "/Applications/Token Master.app"
-open "/Applications/Token Master.app"
+# 生成 dist/Token Master.app；退出旧版后可用 Finder 拖入「应用程序」替换。
 ```
 
 ---
@@ -143,11 +137,15 @@ Token Master 坚持 **100% 本地优先、只读安全、零隐私上传** 原�
 ## 🗂️ 项目结构
 
 ```text
-├── Package.swift                             # Swift Package 配置（零第三方依赖）
+├── Package.swift / Package.resolved          # SwiftPM 配置与固定 Sparkle 版本
 ├── Resources/                                # 原生打包资源（AppIcon.icns、官方品牌徽标）
 ├── scripts/
 │   ├── build_app.sh                          # 一键编译 Release 并组装 Token Master.app
+│   ├── package_app.py                        # 打包 App 与 Sparkle，校验签名
+│   ├── prepare_appcast.py                    # 生成并验证签名更新清单
 │   └── make_icns_from_art.swift              # 无边框 macOS Squircle 图标裁切工具
+├── VERSION / BUILD_NUMBER                    # 正式版本与递增构建号
+├── updates/                                 # 公钥、发布说明及正式签名更新清单
 ├── docs/
 │   ├── DESIGN.md                             # 详细设计思路、动效参数与交互状态机文档
 │   └── images/                               # 图标与脱敏操作界面展示图
@@ -163,7 +161,7 @@ Token Master 坚持 **100% 本地优先、只读安全、零隐私上传** 原�
 
 ## 📄 版权与作者
 
-© 2026 **胡子盖** · 本项目基于 [MIT License](LICENSE) 开源。各 AI 品牌名称及原生图标归各自版权方所有。
+© 2026 **胡子盖** · 本项目基于 [MIT License](LICENSE) 开源。各 AI 品牌名称及原生图标归各自版权方所有。Sparkle 及其第三方许可声明见 [Sparkle LICENSE](https://github.com/sparkle-project/Sparkle/blob/2.11.1/LICENSE)，并随应用打包。
 
 - YouTube：[youtube.com/@胡子盖](https://www.youtube.com/@%E8%83%A1%E5%AD%90%E7%9B%96)
 - bilibili：[space.bilibili.com/218610189](https://space.bilibili.com/218610189)
