@@ -133,6 +133,8 @@ struct QuotaBucket: Identifiable, Equatable {
     var isDisabled: Bool = false
     /// No confirmed reading: distinguish from a genuine exhausted quota.
     var isUnavailable: Bool = false
+    /// Optional model-family group name (e.g. "Gemini", "Claude/GPT") for structured detail display.
+    var groupName: String? = nil
 
     var remainingPercent: Int {
         Int((max(0, min(1, remainingFraction)) * 100).rounded())

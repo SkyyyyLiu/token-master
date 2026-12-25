@@ -585,53 +585,110 @@ struct ExpandedPopoverView: View {
     }
 
     // MARK: - Buckets List (Antigravity / Codex / Claude)
+    @ViewBuilder
     private func bucketsListCard(buckets: [QuotaBucket], provider: ProviderID) -> some View {
-        VStack(spacing: 8) {
-            ForEach(Array(buckets.enumerated()), id: \.element.id) { idx, bucket in
-                let bucketDead = bucket.isDisabled || bucket.isUnavailable || bucket.remainingFraction <= 0.005
-                let bucketLow = bucket.remainingFraction <= settings.lowQuotaThreshold && !bucketDead
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(bucket.label)
-                            .font(.system(size: 11.5, weight: .semibold))
-                        Spacer()
-                        Text(bucket.isUnavailable ? "--" : (provider == .codex && bucket.remainingFraction > 0 && bucket.remainingFraction < 0.01 ? "<1%" : "\(bucket.remainingPercent)%"))
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(bucketDead ? Color.secondary : (bucketLow ? Color.red : .primary))
-                        if let reset = bucket.resetDate {
-                            Text("· \(TimeFormatters.shortCountdown(to: reset, now: monitor.tickNow))")
-                                .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(bucketDead ? Color.secondary.opacity(0.8) : (bucketLow ? Color.red : .secondary))
+        let grouped = Self.groupedBuckets(buckets)
+        if grouped.count > 1 {
+            VStack(spacing: 7) {
+                ForEach(Array(grouped.enumerated()), id: \.element.title) { gIdx, section in
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 5) {
+                            Text(section.title)
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(.primary.opacity(0.85))
+                            Spacer()
+                            if section.buckets.allSatisfy({ $0.isDisabled || $0.isUnavailable || $0.remainingFraction <= 0.005 }) {
+                                Text("已耗尽")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        ForEach(Array(section.buckets.enumerated()), id: \.element.id) { bIdx, bucket in
+                            bucketRow(
+                                bucket: bucket,
+                                displayLabel: Self.stripGroupPrefix(bucket.label, groupName: section.title),
+                                provider: provider,
+                                animationIndex: gIdx * 2 + bIdx
+                            )
                         }
                     }
-
-                    if bucket.isUnavailable {
-                        Capsule().fill(Color.primary.opacity(0.08)).frame(height: 5)
-                    } else {
-                    QuotaProgressBarView(
-                        provider: provider,
-                        fraction: bucket.remainingFraction,
-                        isLowQuota: bucketLow,
-                        revealToken: revealToken,
-                        animationDelay: Double(idx) * 0.055
-                    )
-                    .grayscale(bucketDead ? 1.0 : 0.0)
-                    .opacity(bucketDead ? 0.55 : 1.0)
-                    }
-
-                    if let sub = bucket.subtitle {
-                        Text(sub)
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                    .padding(10)
+                    .background(innerGlassTile(cornerRadius: 14, isLow: false))
                 }
             }
+        } else {
+            VStack(spacing: 8) {
+                ForEach(Array(buckets.enumerated()), id: \.element.id) { idx, bucket in
+                    bucketRow(bucket: bucket, displayLabel: bucket.label, provider: provider, animationIndex: idx)
+                }
+            }
+            .padding(10)
+            .background(innerGlassTile(cornerRadius: 14, isLow: false))
         }
-        .padding(10)
-        .background(innerGlassTile(cornerRadius: 14, isLow: false))
+    }
+
+    private func bucketRow(bucket: QuotaBucket, displayLabel: String, provider: ProviderID, animationIndex: Int) -> some View {
+        let bucketDead = bucket.isDisabled || bucket.isUnavailable || bucket.remainingFraction <= 0.005
+        let bucketLow = bucket.remainingFraction <= settings.lowQuotaThreshold && !bucketDead
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(displayLabel)
+                    .font(.system(size: 11.5, weight: .semibold))
+                Spacer()
+                Text(bucket.isUnavailable ? "--" : (provider == .codex && bucket.remainingFraction > 0 && bucket.remainingFraction < 0.01 ? "<1%" : "\(bucket.remainingPercent)%"))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(bucketDead ? Color.secondary : (bucketLow ? Color.red : .primary))
+                if let reset = bucket.resetDate {
+                    Text("· \(TimeFormatters.shortCountdown(to: reset, now: monitor.tickNow))")
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(bucketDead ? Color.secondary.opacity(0.8) : (bucketLow ? Color.red : .secondary))
+                }
+            }
+
+            if bucket.isUnavailable {
+                Capsule().fill(Color.primary.opacity(0.08)).frame(height: 5)
+            } else {
+                QuotaProgressBarView(
+                    provider: provider,
+                    fraction: bucket.remainingFraction,
+                    isLowQuota: bucketLow,
+                    revealToken: revealToken,
+                    animationDelay: Double(animationIndex) * 0.055
+                )
+                .grayscale(bucketDead ? 1.0 : 0.0)
+                .opacity(bucketDead ? 0.55 : 1.0)
+            }
+
+            if let sub = bucket.subtitle {
+                Text(sub)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    private static func groupedBuckets(_ buckets: [QuotaBucket]) -> [(title: String, buckets: [QuotaBucket])] {
+        var order: [String] = []
+        var map: [String: [QuotaBucket]] = [:]
+        for bucket in buckets {
+            guard let group = bucket.groupName, !group.isEmpty else { continue }
+            if map[group] == nil { order.append(group) }
+            map[group, default: []].append(bucket)
+        }
+        return order.compactMap { title in
+            map[title].map { (title: title, buckets: $0) }
+        }
+    }
+
+    private static func stripGroupPrefix(_ label: String, groupName: String) -> String {
+        let prefix = "\(groupName) · "
+        if label.hasPrefix(prefix) {
+            return String(label.dropFirst(prefix.count))
+        }
+        return label
     }
 
     // MARK: - DeepSeek API Balance Detail & 24h Local Diff Spend Stats

@@ -134,7 +134,10 @@ final class AntigravityQuotaProvider {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let extraPath = "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin"
         env["PATH"] = extraPath + ":" + (env["PATH"] ?? "/usr/bin:/bin")
+        // Prevent background quota polling from triggering CLI self-updates or stalling on stdin
+        env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
         proc.environment = env
+        proc.standardInput = FileHandle.nullDevice
 
         let outPipe = Pipe()
         let errPipe = Pipe()
@@ -175,54 +178,102 @@ final class AntigravityQuotaProvider {
         return .success(outData)
     }
 
-    /// Parses official `agy usage --json` (v1.6.x `command.data.groups[].buckets[]`) plus fallback shapes
-    private static func parseUsageJSON(_ data: Data, now: Date) -> ToolQuotaSnapshot? {
+    /// Parses official `agy usage --json` (v1.5.22+ `command.data.groups[].buckets[]` or direct `groups[]`) plus fallback shapes.
+    static func parseUsageJSON(_ data: Data, now: Date) -> ToolQuotaSnapshot? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
 
         var buckets: [QuotaBucket] = []
+        var groupEffectives: [(groupName: String, bucket: QuotaBucket, weeklyBucket: QuotaBucket?)] = []
         var planBadge = "Pro"
 
-        // Primary official v1.6.x structure: root["command"]["data"]["groups"][i]["buckets"][j]
-        if let command = root["command"] as? [String: Any],
-           let cmdData = command["data"] as? [String: Any],
-           let groups = cmdData["groups"] as? [[String: Any]] {
+        // Resolve groups from official `command.data.groups` or direct top-level `groups`
+        let rawGroups: [[String: Any]]? = {
+            if let command = root["command"] as? [String: Any],
+               let cmdData = command["data"] as? [String: Any],
+               let groups = cmdData["groups"] as? [[String: Any]] {
+                return groups
+            }
+            if let groups = root["groups"] as? [[String: Any]],
+               groups.contains(where: { $0["buckets"] is [[String: Any]] }) {
+                return groups
+            }
+            return nil
+        }()
+
+        if let groups = rawGroups {
             for (gIdx, group) in groups.enumerated() {
                 let rawGroupName = (group["name"] as? String) ?? "模型组 \(gIdx + 1)"
                 let shortGroup = Self.shortenGroupName(rawGroupName)
-                if let groupBuckets = group["buckets"] as? [[String: Any]] {
-                    var groupParsed: [QuotaBucket] = []
-                    // Sort so 5h window appears before weekly within each group
-                    let sortedRaw = groupBuckets.sorted { a, b in
-                        let wa = (a["window"] as? String) ?? ""
-                        let wb = (b["window"] as? String) ?? ""
-                        if wa == "5h" && wb != "5h" { return true }
-                        if wb == "5h" && wa != "5h" { return false }
-                        return false
-                    }
-                    for (bIdx, bItem) in sortedRaw.enumerated() {
-                        if let parsed = parseGroupBucket(bItem, groupShortName: shortGroup, index: gIdx * 10 + bIdx, now: now) {
-                            groupParsed.append(parsed)
-                        }
-                    }
+                guard let groupBuckets = group["buckets"] as? [[String: Any]] else { continue }
 
-                    // If this model group's weekly cap is exhausted, EVERY window in the group is effectively 0.
-                    // The CLI keeps a stale "98%" on the disabled 5h bucket — never trust it.
-                    let weeklyExhausted = groupParsed.contains { $0.windowMinutes == 10080 && $0.remainingFraction <= 0.005 }
-                    for b in groupParsed {
-                        if weeklyExhausted && b.windowMinutes != 10080 {
-                            buckets.append(QuotaBucket(
-                                id: b.id,
-                                label: b.label,
-                                remainingFraction: 0,
-                                resetDate: groupParsed.first(where: { $0.windowMinutes == 10080 })?.resetDate,
-                                windowMinutes: b.windowMinutes,
-                                subtitle: "周额度耗尽，该组 5 小时额度同步归零",
-                                isDisabled: true
-                            ))
-                        } else {
-                            buckets.append(b)
-                        }
+                // Sort so shorter (5h) window appears before weekly within each group
+                let sortedRaw = groupBuckets.sorted { a, b in
+                    let wa = ((a["window"] as? String) ?? "").lowercased()
+                    let wb = ((b["window"] as? String) ?? "").lowercased()
+                    if wa == "5h" && wb != "5h" { return true }
+                    if wb == "5h" && wa != "5h" { return false }
+                    return false
+                }
+
+                var groupParsed: [QuotaBucket] = []
+                for (bIdx, bItem) in sortedRaw.enumerated() {
+                    if let parsed = parseGroupBucket(bItem, groupShortName: shortGroup, index: gIdx * 10 + bIdx, now: now) {
+                        groupParsed.append(parsed)
                     }
+                }
+                guard !groupParsed.isEmpty else { continue }
+
+                // Codex-aligned per-group rule:
+                // Only a CONFIRMED (not disabled, not expired/unavailable) exhausted weekly cap blocks the group's 5h window.
+                let weeklyBucket = groupParsed.first { $0.windowMinutes == 10080 }
+                let weeklyConfirmedExhausted: Bool = {
+                    guard let w = weeklyBucket else { return false }
+                    return !w.isDisabled && !w.isUnavailable && w.remainingFraction <= 0.005
+                }()
+
+                var normalizedGroup: [QuotaBucket] = []
+                for b in groupParsed {
+                    if weeklyConfirmedExhausted && b.windowMinutes != 10080 {
+                        // Weekly cap is genuinely 0%: every shorter window in this group is blocked -> 0% (not unavailable)
+                        normalizedGroup.append(QuotaBucket(
+                            id: b.id,
+                            label: b.label,
+                            remainingFraction: 0,
+                            resetDate: weeklyBucket?.resetDate,
+                            windowMinutes: b.windowMinutes,
+                            subtitle: "周额度耗尽，该组 5 小时额度同步归零",
+                            isDisabled: true,
+                            isUnavailable: false,
+                            groupName: shortGroup
+                        ))
+                    } else if b.isDisabled {
+                        // Disabled bucket without confirmed weekly exhaustion -> unavailable, never leak stale percentage
+                        normalizedGroup.append(QuotaBucket(
+                            id: b.id,
+                            label: b.label,
+                            remainingFraction: 0,
+                            resetDate: nil,
+                            windowMinutes: b.windowMinutes,
+                            subtitle: "该窗口未启用",
+                            isDisabled: true,
+                            isUnavailable: true,
+                            groupName: shortGroup
+                        ))
+                    } else {
+                        normalizedGroup.append(b)
+                    }
+                }
+                buckets.append(contentsOf: normalizedGroup)
+
+                // Pick this group's effective bucket:
+                // 1. If weekly cap is confirmed exhausted -> weekly drives the group (0%, weekly reset).
+                // 2. Otherwise prefer the shortest ACTIVE (non-disabled, non-unavailable) window (5h beats positive weekly).
+                let activeInGroup = normalizedGroup.filter { !$0.isDisabled && !$0.isUnavailable }
+                if weeklyConfirmedExhausted, let w = normalizedGroup.first(where: { $0.windowMinutes == 10080 }) {
+                    groupEffectives.append((shortGroup, w, w))
+                } else if let shortestActive = activeInGroup.min(by: { ($0.windowMinutes ?? 99999) < ($1.windowMinutes ?? 99999) }) {
+                    let activeWeekly = normalizedGroup.first { $0.windowMinutes == 10080 && !$0.isDisabled && !$0.isUnavailable }
+                    groupEffectives.append((shortGroup, shortestActive, activeWeekly))
                 }
             }
         }
@@ -247,26 +298,49 @@ final class AntigravityQuotaProvider {
 
         guard !buckets.isEmpty else { return nil }
 
-        // Choose the most informative primary ring bucket.
-        // IMPORTANT: ignore buckets flagged `disabled` (e.g. Gemini 5h limit shows a stale 98% while the weekly cap is 0%).
-        // The real binding constraint is the lowest *active* window across all model groups; ties prefer the 5h window.
-        // Primary ring = the binding (lowest) window across all model groups. Exhausted groups now report 0 for
-        // every window, so no stale reading can leak through. Ties prefer the window that has a reset date.
-        let primary: QuotaBucket = buckets.min(by: { a, b in
+        // Select primary from each group's effective active bucket (ignoring disabled/unavailable buckets).
+        // Within each group, 5h takes precedence over a positive weekly balance; only an exhausted weekly cap drives 0%.
+        let activeCandidates: [QuotaBucket] = !groupEffectives.isEmpty
+            ? groupEffectives.map(\.bucket)
+            : buckets.filter { !$0.isDisabled && !$0.isUnavailable }
+
+        guard let primary = activeCandidates.min(by: { a, b in
             if abs(a.remainingFraction - b.remainingFraction) > 0.0005 {
                 return a.remainingFraction < b.remainingFraction
             }
             if (a.resetDate != nil) != (b.resetDate != nil) { return a.resetDate != nil }
-            return (a.windowMinutes ?? 99999) > (b.windowMinutes ?? 99999)
-        }) ?? buckets[0]
+            return (a.windowMinutes ?? 99999) < (b.windowMinutes ?? 99999)
+        }) else {
+            return ToolQuotaSnapshot(
+                provider: .antigravity,
+                status: .ok,
+                planBadge: planBadge,
+                primaryRemainingFraction: nil,
+                primaryValueText: "待确认",
+                primaryUnitText: nil,
+                primaryTimeText: "待刷新",
+                primaryResetDate: nil,
+                secondarySummaryText: "窗口重置或未启用，等待实时确认",
+                buckets: buckets,
+                workBuddyCumulativeDBCredits: nil,
+                workBuddyTodayCredits: nil,
+                workBuddyRecentSessions: [],
+                updatedAt: now,
+                sourceNote: "官方 agy usage --json 实时同步"
+            )
+        }
+
+        let primaryGroupName = primary.groupName ?? primary.label.components(separatedBy: " · ").first ?? ""
+        let matchingWeekly = groupEffectives.first(where: { $0.groupName == primaryGroupName })?.weeklyBucket
+            ?? buckets.first(where: { $0.windowMinutes == 10080 && !$0.isDisabled && !$0.isUnavailable && $0.groupName == primary.groupName })
 
         let secondaryText: String
         if primary.windowMinutes == 10080 {
             secondaryText = primary.remainingFraction <= 0.005
-                ? "\(primary.label.components(separatedBy: " · ").first ?? "") 周额度已用尽"
-                : "\(primary.label.components(separatedBy: " · ").first ?? "") 周剩余"
-        } else if let matchingWeekly = buckets.first(where: { $0.windowMinutes == 10080 && !$0.isDisabled && $0.id.hasPrefix(primary.id.split(separator: "-").first.map(String.init) ?? "") }) {
-            secondaryText = "周剩余 \(matchingWeekly.remainingPercent)%"
+                ? "\(primaryGroupName) 周额度已用尽"
+                : "\(primaryGroupName) 周剩余"
+        } else if let w = matchingWeekly {
+            secondaryText = "\(primaryGroupName) · 周剩余 \(w.remainingPercent)%"
         } else if let reset = primary.resetDate {
             secondaryText = "重置于 \(TimeFormatters.exactResetClock(reset))"
         } else {
@@ -344,9 +418,13 @@ final class AntigravityQuotaProvider {
         )
 
         let isDisabled = (item["disabled"] as? Bool) ?? false
+        let isExpired = resetDate.map { $0 <= now } ?? false
+        let isUnavailable = isDisabled || isExpired
         let subtitle: String
         if isDisabled {
-            subtitle = "已停用 · 周额度耗尽，5 小时限额暂不适用"
+            subtitle = "该窗口未启用"
+        } else if isExpired {
+            subtitle = "重置时间已到，等待实时确认"
         } else if let reset = resetDate {
             subtitle = "重置于 \(TimeFormatters.exactResetClock(reset))"
         } else if frac >= 0.995 {
@@ -359,11 +437,13 @@ final class AntigravityQuotaProvider {
         return QuotaBucket(
             id: bid,
             label: label,
-            remainingFraction: frac,
-            resetDate: resetDate,
+            remainingFraction: isUnavailable ? 0 : frac,
+            resetDate: isUnavailable ? nil : resetDate,
             windowMinutes: windowMinutes,
             subtitle: subtitle,
-            isDisabled: isDisabled
+            isDisabled: isDisabled,
+            isUnavailable: isUnavailable,
+            groupName: groupShortName
         )
     }
 
@@ -384,8 +464,9 @@ final class AntigravityQuotaProvider {
         if let str = any as? String, !str.isEmpty {
             let iso = ISO8601DateFormatter()
             iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            if let d = iso.date(from: str) { return d }
-            return ISO8601DateFormatter().date(from: str)
+            let parsed = iso.date(from: str) ?? ISO8601DateFormatter().date(from: str)
+            // Treat zero / pre-epoch timestamps (e.g. 0001-01-01T00:00:00Z or 1970-01-01T00:00:00Z) as no scheduled reset
+            if let d = parsed, d.timeIntervalSince1970 > 0 { return d }
         }
         return nil
     }
