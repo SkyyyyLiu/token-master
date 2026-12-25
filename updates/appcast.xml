@@ -6,16 +6,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <sparkle:bundleIdentifier>local.antigravity.notch-ai-quota</sparkle:bundleIdentifier>
     <link>https://github.com/SkyyyyLiu/token-master</link>
     <item>
-      <title>Version 1.3.0</title>
-      <sparkle:version>6</sparkle:version>
-      <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+      <title>Version 1.3.1</title>
+      <sparkle:version>7</sparkle:version>
+      <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 25 Dec 2026 03:34:29 GMT</pubDate>
-      <description>新增 Apple Watch 同心双环（外环 5h 品牌色 + 内环周限冰铂银白，每 2 分钟柔切 8 秒且支持悬停即看周额度）；≤ 2 渠道支持同品牌色并排双环展示，设置中可切换「并排显示」与「套环显示模式」；Antigravity 顶栏专注 Gemini 组；首次安装自动检测本机已装工具。</description>
-      <enclosure url="https://github.com/SkyyyyLiu/token-master/releases/download/v1.3.0/Token-Master-v1.3.0-arm64.zip" length="3794300" type="application/octet-stream" sparkle:edSignature="QBJZ8xkG/Z2bg6i6M4N+rbuOksDsKMIEqyXpITHjUPlAEWJNs7efrBduWY+zI33Xr68o70gLc/e75fznxj8vBQ=="></enclosure>
+      <pubDate>Fri, 25 Dec 2026 05:39:17 GMT</pubDate>
+      <description>升级全屏自动隐身检测规则：精准覆盖刘海屏原生全屏、网页全屏视频、Keynote/PowerPoint 全屏放映及强制无边框全屏；同时交叉校验系统菜单栏层，绝不误伤铺满桌面的普通窗口。</description>
+      <enclosure url="https://github.com/SkyyyyLiu/token-master/releases/download/v1.3.1/Token-Master-v1.3.1-arm64.zip" length="3796093" type="application/octet-stream" sparkle:edSignature="SeFKs1fhSrd7dTDYC+LON6eVjXmMEbSefvsP+6aQGdC5oJkfOVPpNlhG8QahozLxY1RegcgVv1vjWWMQr+/0BA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: GAqAKWJtlx2ke4LDBZ2EX74j4Xmnc3Q9qvnu7T2y+utSZBuOvTEvBdoaVxaoWdVVmnMPCLctSF5dhjOhqwQoCg==
-length: 1565
+edSignature: yYGQmbFCytzAK0armtTVU1zIR5ZAZA6BD+x64mcJuZDIDSnnTjCAlGlFDy1QEiO1Hqm3r617Z1Igm3DKDEvEBQ==
+length: 1457
 -->
