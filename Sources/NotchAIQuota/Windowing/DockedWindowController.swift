@@ -240,7 +240,46 @@ final class DockedWindowController: ObservableObject {
         let bounds: CGRect
     }
 
+    /// Per-display ground-truth check for macOS native Fullscreen Spaces (`Current Space.type == 4`),
+    /// covering YouTube/Bilibili HTML5 web fullscreen, QuickTime fullscreen, and green-button fullscreen
+    /// on both notched MacBooks and external monitors, even when focus is on another display.
+    private static func isDisplayInNativeFullscreenSpace(_ screen: NSScreen) -> Bool {
+        guard let screenNumber = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              let uuidRef = CGDisplayCreateUUIDFromDisplayID(screenNumber)
+        else { return false }
+        let targetUUID = (CFUUIDCreateString(nil, uuidRef.takeRetainedValue()) as String).uppercased()
+
+        typealias CGSMainConnectionIDFn = @convention(c) () -> UInt32
+        typealias CGSCopyManagedDisplaySpacesFn = @convention(c) (UInt32) -> Unmanaged<CFArray>?
+
+        guard let handle = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY),
+              let connSym = dlsym(handle, "CGSMainConnectionID"),
+              let spacesSym = dlsym(handle, "CGSCopyManagedDisplaySpaces")
+        else { return false }
+
+        let getMainConn = unsafeBitCast(connSym, to: CGSMainConnectionIDFn.self)
+        let copySpaces = unsafeBitCast(spacesSym, to: CGSCopyManagedDisplaySpacesFn.self)
+        let cid = getMainConn()
+        guard let displays = copySpaces(cid)?.takeRetainedValue() as? [[String: Any]] else { return false }
+
+        for display in displays {
+            guard let id = (display["Display Identifier"] as? String)?.uppercased(),
+                  id == targetUUID,
+                  let currentSpace = display["Current Space"] as? [String: Any],
+                  let spaceType = currentSpace["type"] as? Int
+            else { continue }
+            // macOS WindowServer Space types: 0 = regular desktop, 4 = native fullscreen Space
+            return spaceType == 4
+        }
+        return false
+    }
+
     private static func isFullScreenAppCovering(screen: NSScreen) -> Bool {
+        // Fast, exact per-display check for macOS native Fullscreen Spaces (YouTube/Bilibili/QuickTime/Safari/Chrome)
+        if isDisplayInNativeFullscreenSpace(screen) {
+            return true
+        }
+
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return false
         }
