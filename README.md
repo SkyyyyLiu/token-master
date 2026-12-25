@@ -75,6 +75,15 @@ cd token-master
 
 ---
 
+## 📝 近期更新日志
+
+- **v1.3.0** *(2026-12-25)*：新增 Apple Watch 同心双环（外环 5h 品牌色 + 内环周限冰铂银白，每 2 分钟柔切 8 秒且悬停即看）与 ≤ 2 渠道同品牌色并排双环；设置新增「并排显示 / 套环显示模式」；Antigravity 顶栏专注 Gemini；首次安装自动检测本机已装工具。
+- **v1.2.1** *(2026-12-25)*：修复 Antigravity 底层多模型组与 5h/周限选桶逻辑，严格过滤未启用/过期窗口；详情页按 Gemini 与 Claude/GPT 独立分组展示；后台调用 `agy` 禁用自更新防阻塞。
+- **v1.2.0** *(2026-12-24)*：新增内置 Sparkle 2.11.1 Ed25519 签名更新（每小时静默检测 + 蓝色 `↑` 角标）；优化 Codex 最短有效窗口优先与耗尽阻断逻辑；设置选中项深浅色蓝调高亮。
+- **v1.1.0** *(2026-12-23)*：新增原生 macOS 系统电量圆环（实时功耗/健康度/循环次数）；全型号 MacBook 刘海像素级自适应；菜单栏 18pt 动态玻璃流沙漏图标；顶栏常驻深色玻璃 + 详情面板深浅自适应。
+
+---
+
 ## 📄 开源许可与作者
 
 © 2026 **胡子盖** · 基于 [MIT License](LICENSE) 开源（内含 [Sparkle](https://github.com/sparkle-project/Sparkle/blob/2.11.1/LICENSE) 许可声明）。设计细节见 [docs/DESIGN.md](docs/DESIGN.md)，发布流程见 [updates/README.md](updates/README.md)。
