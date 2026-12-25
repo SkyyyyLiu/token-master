@@ -21,7 +21,7 @@
 ## ✨ Interface & Highlights
 
 <p align="center">
-  <img src="docs/images/v130-showcase.jpg" alt="Token Master v1.3.0 Dual-Ring & Liquid Glass Showcase" width="100%" />
+  <img src="docs/images/v130-showcase-ui.jpg" alt="Token Master v1.3.0 Dual-Ring & Liquid Glass Showcase" width="100%" />
 </p>
 
 - **Smart Dual-Window Rings (5h + Weekly)**
@@ -77,7 +77,7 @@ cd token-master
 
 ## 📝 Recent Releases
 
-- **v1.3.0** *(2026-12-25)*: Added Apple Watch concentric dual rings (outer 5h brand color + inner ice-platinum silver weekly ring, 2-min / 8-sec soft peek + instant hover) and ≤ 2-provider paired same-brand-color rings; added **Side-by-Side / Concentric Mode** toggle; Antigravity top bar focuses on Gemini; first-launch local auto-detection of installed tools.
+- **v1.3.0** *(2026-12-25)*: Added an Apple Watch-inspired concentric ring design (outer 5h brand color + inner ice-platinum silver weekly ring, 2-min / 8-sec soft peek + instant hover) and ≤ 2-provider paired same-brand-color rings; added **Side-by-Side / Concentric Mode** toggle; Antigravity top bar focuses on Gemini; first-launch local auto-detection of installed tools.
 - **v1.2.1** *(2026-12-25)*: Fixed Antigravity per-group 5h vs. weekly selection and disabled/expired bucket filtering; grouped Antigravity detail view into Gemini and Claude/GPT cards; hardened background `agy` polling with auto-update disabled.
 - **v1.2.0** *(2026-12-24)*: Added built-in Sparkle 2.11.1 Ed25519 signed updates (hourly silent checks + blue `↑` badge); improved Codex shortest-window priority & exhaustion blocking; adaptive blue highlights in Settings.
 - **v1.1.0** *(2026-12-23)*: Added native macOS System Battery ring (live watts, health, cycles); pixel-aligned universal MacBook notch adaptation; animated 18pt glass hourglass menu bar icon; always-dark notch glass with system-adaptive popover.
