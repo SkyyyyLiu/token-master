@@ -6,16 +6,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <sparkle:bundleIdentifier>local.antigravity.notch-ai-quota</sparkle:bundleIdentifier>
     <link>https://github.com/SkyyyyLiu/token-master</link>
     <item>
-      <title>Version 1.3.1</title>
-      <sparkle:version>7</sparkle:version>
-      <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
+      <title>Version 1.3.2</title>
+      <sparkle:version>8</sparkle:version>
+      <sparkle:shortVersionString>1.3.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Fri, 25 Dec 2026 05:39:17 GMT</pubDate>
-      <description>升级全屏自动隐身检测规则：精准覆盖刘海屏原生全屏、网页全屏视频、Keynote/PowerPoint 全屏放映及强制无边框全屏；同时交叉校验系统菜单栏层，绝不误伤铺满桌面的普通窗口。</description>
-      <enclosure url="https://github.com/SkyyyyLiu/token-master/releases/download/v1.3.1/Token-Master-v1.3.1-arm64.zip" length="3796093" type="application/octet-stream" sparkle:edSignature="SeFKs1fhSrd7dTDYC+LON6eVjXmMEbSefvsP+6aQGdC5oJkfOVPpNlhG8QahozLxY1RegcgVv1vjWWMQr+/0BA=="></enclosure>
+      <pubDate>Fri, 25 Dec 2026 05:48:56 GMT</pubDate>
+      <description>彻底修复 MacBook 刘海屏原生全屏与网页全屏视频（YouTube / B站 / Safari / Chrome 等）胶囊不隐藏的问题：开启「全屏自动隐身」时动态移除 .fullScreenAuxiliary，由 macOS 系统级原生退出全屏 Space，同时保留 PPT 放映与强制无边框全屏自动隐身。</description>
+      <enclosure url="https://github.com/SkyyyyLiu/token-master/releases/download/v1.3.2/Token-Master-v1.3.2-arm64.zip" length="3796430" type="application/octet-stream" sparkle:edSignature="JbpInw8g/Sqpo+8Sxsh8BRIcIKfJwd8c2RwSzE7G6QowSdIiA4l7WKBIWMVMVU5Kk9hhut11WCk0rN6exTN3Dg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: yYGQmbFCytzAK0armtTVU1zIR5ZAZA6BD+x64mcJuZDIDSnnTjCAlGlFDy1QEiO1Hqm3r617Z1Igm3DKDEvEBQ==
-length: 1457
+edSignature: EmyqGRfb8XDg3yvingD/U6tMLjgSygZsqPV+mhEvuTkIhvPAsCUHNRQFx2r/dgI2DBvjZjNBUrsQxIXhu1XNDw==
+length: 1531
 -->
