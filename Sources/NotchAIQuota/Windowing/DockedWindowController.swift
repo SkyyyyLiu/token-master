@@ -232,11 +232,15 @@ final class DockedWindowController: ObservableObject {
         }
     }
 
-    private static func isFullScreenAppCovering(screen: NSScreen) -> Bool {
-        // Only treat a full-frame window as true fullscreen when the screen normally reserves a menu bar
-        // (or when no Window Server menu bar exists on that display because it is in a dedicated fullscreen Space).
-        let menuBarReserved = screen.frame.maxY - screen.visibleFrame.maxY
+    struct WindowSnapshot {
+        let layer: Int
+        let ownerPID: Int32
+        let ownerName: String
+        let alpha: Double
+        let bounds: CGRect
+    }
 
+    private static func isFullScreenAppCovering(screen: NSScreen) -> Bool {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return false
         }
@@ -249,40 +253,73 @@ final class DockedWindowController: ObservableObject {
             height: screen.frame.height
         )
 
-        // If this screen has NO reserved menu bar at all (e.g. secondary display with auto-hidden menu bar),
-        // require that a native fullscreen Space is actually active (i.e. frontmost app owns the full-screen window
-        // AND the screen has no system Menubar layer window covering its top edge).
-        if menuBarReserved < 18 {
-            let hasMenuBarOnScreen = list.contains { info in
-                guard let layer = info[kCGWindowLayer as String] as? Int, layer == 24 else { return false }
-                guard let b = info[kCGWindowBounds as String] as? [String: Any],
-                      let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
-                return r.intersects(screenCGRect)
-            }
-            if hasMenuBarOnScreen {
-                return false
-            }
+        let snapshots: [WindowSnapshot] = list.compactMap { info in
+            guard let layer = info[kCGWindowLayer as String] as? Int,
+                  let pid = info[kCGWindowOwnerPID as String] as? Int32,
+                  let boundsDict = info[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary)
+            else { return nil }
+            let owner = (info[kCGWindowOwnerName as String] as? String) ?? ""
+            let alpha = (info[kCGWindowAlpha as String] as? Double) ?? 1.0
+            return WindowSnapshot(layer: layer, ownerPID: pid, ownerName: owner, alpha: alpha, bounds: rect)
         }
 
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let ignoredOwners: Set<String> = ["Window Server", "Dock", "Control Center", "Notification Center", "Wallpaper", "Spotlight", "Finder"]
+        return isFullScreenAppCovering(
+            screenCGRect: screenCGRect,
+            notchSafeTop: screen.safeAreaInsets.top,
+            windows: snapshots,
+            ownPID: ProcessInfo.processInfo.processIdentifier
+        )
+    }
 
-        for info in list {
-            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0 else { continue }
-            guard let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != ownPID else { continue }
-            // Only hide for the active frontmost application's fullscreen window (prevents background helper overlays from triggering hide)
-            if let fpid = frontPID, pid != fpid { continue }
-            if let owner = info[kCGWindowOwnerName as String] as? String, ignoredOwners.contains(owner) { continue }
-            if let alpha = info[kCGWindowAlpha as String] as? Double, alpha <= 0.01 { continue }
+    /// 3-rule zero-permission fullscreen detector covering:
+    /// 1. Native macOS fullscreen Spaces & Safari/Chrome HTML5 web video fullscreen (accounts for 32–38pt notch safe area when Menu Bar layer 24 is absent)
+    /// 2. Keynote / PowerPoint / WPS presentation slideshows (elevated window layer > 0 covering the display)
+    /// 3. Borderless / forced fullscreen video players & games (layer >= 0 covering full screen from y == minY)
+    /// Never false-triggers on maximized regular windows (e.g. Final Cut Pro at y=33) while Menu Bar layer 24 is visible.
+    nonisolated static func isFullScreenAppCovering(
+        screenCGRect: CGRect,
+        notchSafeTop: CGFloat,
+        windows: [WindowSnapshot],
+        ownPID: Int32
+    ) -> Bool {
+        let hasVisibleMenuBar = windows.contains { w in
+            w.layer == 24 && w.alpha > 0.01 && w.bounds.intersection(screenCGRect).width >= screenCGRect.width * 0.5
+        }
 
-            guard let boundsDict = info[kCGWindowBounds as String] as? [String: Any],
-                  let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary)
-            else { continue }
+        let ignoredOwners: Set<String> = [
+            "Window Server", "Dock", "Control Center", "Notification Center",
+            "Wallpaper", "Spotlight", "Finder", "SystemUIServer", "screencaptureui"
+        ]
+        let maxNotchOffset = max(notchSafeTop, 40) + 4
 
-            let coversX = abs(rect.minX - screenCGRect.minX) <= 2 && abs(rect.width - screenCGRect.width) <= 2
-            let coversY = abs(rect.minY - screenCGRect.minY) <= 2 && abs(rect.height - screenCGRect.height) <= 2
-            if coversX && coversY {
+        for w in windows {
+            guard w.layer >= 0 && w.layer <= 1000 else { continue }
+            guard w.ownerPID != ownPID else { continue }
+            guard w.alpha > 0.01 else { continue }
+            guard !ignoredOwners.contains(w.ownerName) else { continue }
+
+            let coversX = abs(w.bounds.minX - screenCGRect.minX) <= 4 && abs(w.bounds.width - screenCGRect.width) <= 4
+            guard coversX else { continue }
+
+            // Rule 3: Borderless / forced fullscreen covering the entire display including the menu bar strip
+            let coversFullFrameY = abs(w.bounds.minY - screenCGRect.minY) <= 4 && abs(w.bounds.height - screenCGRect.height) <= 4
+            if coversFullFrameY {
+                return true
+            }
+
+            // Below-notch fullscreen bounds (native fullscreen Space or presentation canvas beneath the physical notch)
+            let coversBelowNotchY = w.bounds.minY >= screenCGRect.minY - 4
+                && w.bounds.minY <= screenCGRect.minY + maxNotchOffset
+                && abs(w.bounds.maxY - screenCGRect.maxY) <= 4
+
+            // Rule 2: Elevated presentation / slideshow layer (e.g. Keynote, PowerPoint)
+            if w.layer > 0 && coversBelowNotchY {
+                return true
+            }
+
+            // Rule 1: Native fullscreen Space / web HTML5 video fullscreen (system Menu Bar layer 24 is hidden)
+            if !hasVisibleMenuBar && w.layer == 0 && coversBelowNotchY {
                 return true
             }
         }
