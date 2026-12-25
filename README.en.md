@@ -9,7 +9,7 @@
     <a href="README.md">简体中文</a> · <strong>English</strong>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.3.1-0071E3?style=flat-square" alt="Version 1.3.1" />
+    <img src="https://img.shields.io/badge/Version-v1.3.2-0071E3?style=flat-square" alt="Version 1.3.2" />
     <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+" />
     <img src="https://img.shields.io/badge/Apple%20Silicon-arm64-0071E3?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/License-MIT-34C759?style=flat-square" alt="MIT License" />
@@ -46,7 +46,7 @@
 
 ### Option 1: Direct Download (Recommended)
 
-1. Download [`Token-Master-v1.3.1-arm64.zip`](https://github.com/SkyyyyLiu/token-master/releases/download/v1.3.1/Token-Master-v1.3.1-arm64.zip) from the [**Releases page**](https://github.com/SkyyyyLiu/token-master/releases/latest) (Apple Silicon, macOS 14.0+).
+1. Download [`Token-Master-v1.3.2-arm64.zip`](https://github.com/SkyyyyLiu/token-master/releases/download/v1.3.2/Token-Master-v1.3.2-arm64.zip) from the [**Releases page**](https://github.com/SkyyyyLiu/token-master/releases/latest) (Apple Silicon, macOS 14.0+).
 2. Unzip and drag **Token Master.app** into **Applications**.
 3. **macOS Gatekeeper Note**: Releases are ad-hoc signed and protected by Sparkle Ed25519 update signatures, but not yet Apple Developer ID notarized. After verifying the release SHA-256, use **System Settings → Privacy & Security → Open Anyway** if prompted.
 4. **Built-in Signed Updates**: Powered by [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle) with hourly silent checks. A subtle blue `↑` badge appears when a new signed release is available; installation always requires explicit user confirmation.
@@ -81,7 +81,8 @@ cd token-master
 
 ## 📝 Recent Releases
 
-- **v1.3.1** *(2026-12-25)*: Upgraded fullscreen auto-hide detection to reliably cover notched native fullscreen, HTML5 web video fullscreen, Keynote/PowerPoint presentations, and borderless forced fullscreen without false-hiding maximized regular windows.
+- **v1.3.2** *(2026-12-25)*: Fixed MacBook notched-screen native & web video fullscreen (YouTube, Bilibili, QuickTime) by dynamically removing `.fullScreenAuxiliary` so macOS natively hides the capsule in every fullscreen Space, while keeping PPT & borderless fullscreen detection.
+- **v1.3.1** *(2026-12-25)*: Upgraded fullscreen auto-hide detection for Keynote/PowerPoint presentations and borderless forced fullscreen without false-hiding maximized regular windows.
 - **v1.3.0** *(2026-12-25)*: Added an Apple Watch-inspired concentric ring design (outer 5h brand color + inner ice-platinum silver weekly ring, 2-min / 8-sec soft peek + instant hover) and ≤ 2-provider paired same-brand-color rings; added **Side-by-Side / Concentric Mode** toggle; Antigravity top bar focuses on Gemini; first-launch local auto-detection of installed tools.
 - **v1.2.1** *(2026-12-25)*: Fixed Antigravity per-group 5h vs. weekly selection and disabled/expired bucket filtering; grouped Antigravity detail view into Gemini and Claude/GPT cards; hardened background `agy` polling with auto-update disabled.
 - **v1.2.0** *(2026-12-24)*: Added built-in Sparkle 2.11.1 Ed25519 signed updates (hourly silent checks + blue `↑` badge); improved Codex shortest-window priority & exhaustion blocking; adaptive blue highlights in Settings.

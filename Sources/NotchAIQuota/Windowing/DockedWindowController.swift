@@ -225,8 +225,8 @@ final class DockedWindowController: ObservableObject {
         if detected != isAutoHiddenForFullScreen {
             isAutoHiddenForFullScreen = detected
             applyVisibilityState(animated: true)
-        } else if !shouldHideOverlay && (!capsulePanel.isVisible || capsulePanel.alphaValue < 0.99) {
-            // Self-heal if WindowServer ever dropped alpha/visibility after sleep/wake
+        } else if !shouldHideOverlay && capsulePanel.isOnActiveSpace && (!capsulePanel.isVisible || capsulePanel.alphaValue < 0.99) {
+            // Self-heal if WindowServer ever dropped alpha/visibility after sleep/wake on a desktop Space
             capsulePanel.alphaValue = 1
             capsulePanel.orderFrontRegardless()
         }
@@ -370,7 +370,23 @@ final class DockedWindowController: ObservableObject {
         panel.hasShadow = false
         panel.isMovable = false
         panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.collectionBehavior = desiredCollectionBehavior()
+    }
+
+    private func desiredCollectionBehavior() -> NSWindow.CollectionBehavior {
+        var behavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        // Only opt into native fullscreen Spaces (e.g. YouTube/Safari/Chrome fullscreen) when hideInFullScreen is OFF.
+        // Without .fullScreenAuxiliary, macOS WindowServer natively keeps the capsule out of every fullscreen Space.
+        if !settings.hideInFullScreen {
+            behavior.insert(.fullScreenAuxiliary)
+        }
+        return behavior
+    }
+
+    private func applyPanelCollectionBehavior() {
+        let behavior = desiredCollectionBehavior()
+        capsulePanel.collectionBehavior = behavior
+        popoverPanel.collectionBehavior = behavior
     }
 
     private func refreshCapsuleContent() {
@@ -811,6 +827,7 @@ final class DockedWindowController: ObservableObject {
             .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
+                self?.applyPanelCollectionBehavior()
                 self?.updateFullScreenAutoHide()
             }
             .store(in: &cancellables)
