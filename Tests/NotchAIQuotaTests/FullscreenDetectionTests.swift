@@ -5,12 +5,9 @@ final class FullscreenDetectionTests: XCTestCase {
     let mbpScreen = CGRect(x: 0, y: 0, width: 1512, height: 982)
     let ownPID: Int32 = 9999
 
-    func testMaximizedRegularWindowWithVisibleMenuBarDoesNotHide() {
+    func testMaximizedRegularWindowWithAutoHiddenMenuBarDoesNotFalseHide() {
+        // Even with menu bar auto-hidden (no layer 24), a normal maximized window below the notch must NOT trigger hide
         let windows = [
-            DockedWindowController.WindowSnapshot(
-                layer: 24, ownerPID: 100, ownerName: "Window Server", alpha: 1.0,
-                bounds: CGRect(x: 0, y: 0, width: 1512, height: 33)
-            ),
             DockedWindowController.WindowSnapshot(
                 layer: 0, ownerPID: 62539, ownerName: "Final Cut Pro", alpha: 1.0,
                 bounds: CGRect(x: -1, y: 33, width: 1512, height: 949)
@@ -18,31 +15,32 @@ final class FullscreenDetectionTests: XCTestCase {
         ]
         XCTAssertFalse(
             DockedWindowController.isFullScreenAppCovering(
-                screenCGRect: mbpScreen, notchSafeTop: 32, windows: windows, ownPID: ownPID
+                screenCGRect: mbpScreen, notchSafeTop: 32, windows: windows, ownPID: ownPID, frontPID: 62539
             )
         )
     }
 
-    func testNotchedNativeOrWebVideoFullscreenHidesWhenMenuBarAbsent() {
+    func testBackgroundUtilityOverlayOrDimmerDoesNotFalseHide() {
+        // Background utilities (BetterDisplay dimmer, f.lux, TopNotch, live wallpaper) must NEVER trigger hide
         let windows = [
             DockedWindowController.WindowSnapshot(
-                layer: 0, ownerPID: 725, ownerName: "Google Chrome", alpha: 1.0,
-                bounds: CGRect(x: 0, y: 32, width: 1512, height: 950)
+                layer: 1000, ownerPID: 4100, ownerName: "BetterDisplay", alpha: 0.25,
+                bounds: CGRect(x: 0, y: 0, width: 1512, height: 982)
+            ),
+            DockedWindowController.WindowSnapshot(
+                layer: 25, ownerPID: 4200, ownerName: "TopNotch", alpha: 1.0,
+                bounds: CGRect(x: 0, y: 0, width: 1512, height: 982)
             )
         ]
-        XCTAssertTrue(
+        XCTAssertFalse(
             DockedWindowController.isFullScreenAppCovering(
-                screenCGRect: mbpScreen, notchSafeTop: 32, windows: windows, ownPID: ownPID
+                screenCGRect: mbpScreen, notchSafeTop: 32, windows: windows, ownPID: ownPID, frontPID: 725
             )
         )
     }
 
-    func testKeynoteOrPowerPointPresentationAtElevatedLayerHides() {
+    func testKeynoteOrPowerPointPresentationAtElevatedLayerHidesEvenWhenUnfocused() {
         let windows = [
-            DockedWindowController.WindowSnapshot(
-                layer: 24, ownerPID: 100, ownerName: "Window Server", alpha: 1.0,
-                bounds: CGRect(x: 0, y: 0, width: 1512, height: 33)
-            ),
             DockedWindowController.WindowSnapshot(
                 layer: 1000, ownerPID: 5100, ownerName: "Keynote", alpha: 1.0,
                 bounds: CGRect(x: 0, y: 32, width: 1512, height: 950)
@@ -50,12 +48,12 @@ final class FullscreenDetectionTests: XCTestCase {
         ]
         XCTAssertTrue(
             DockedWindowController.isFullScreenAppCovering(
-                screenCGRect: mbpScreen, notchSafeTop: 32, windows: windows, ownPID: ownPID
+                screenCGRect: mbpScreen, notchSafeTop: 32, windows: windows, ownPID: ownPID, frontPID: 725
             )
         )
     }
 
-    func testBorderlessForcedFullscreenCoveringMenuBarHides() {
+    func testBorderlessForcedFullscreenPlayerHides() {
         let windows = [
             DockedWindowController.WindowSnapshot(
                 layer: 0, ownerPID: 8800, ownerName: "IINA", alpha: 1.0,
@@ -64,7 +62,21 @@ final class FullscreenDetectionTests: XCTestCase {
         ]
         XCTAssertTrue(
             DockedWindowController.isFullScreenAppCovering(
-                screenCGRect: mbpScreen, notchSafeTop: 32, windows: windows, ownPID: ownPID
+                screenCGRect: mbpScreen, notchSafeTop: 32, windows: windows, ownPID: ownPID, frontPID: 725
+            )
+        )
+    }
+
+    func testFrontmostBorderlessGameFullscreenHides() {
+        let windows = [
+            DockedWindowController.WindowSnapshot(
+                layer: 0, ownerPID: 7700, ownerName: "Baldur's Gate 3", alpha: 1.0,
+                bounds: CGRect(x: 0, y: 0, width: 1512, height: 982)
+            )
+        ]
+        XCTAssertTrue(
+            DockedWindowController.isFullScreenAppCovering(
+                screenCGRect: mbpScreen, notchSafeTop: 32, windows: windows, ownPID: ownPID, frontPID: 7700
             )
         )
     }

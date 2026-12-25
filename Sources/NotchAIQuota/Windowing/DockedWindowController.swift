@@ -307,58 +307,57 @@ final class DockedWindowController: ObservableObject {
             screenCGRect: screenCGRect,
             notchSafeTop: screen.safeAreaInsets.top,
             windows: snapshots,
-            ownPID: ProcessInfo.processInfo.processIdentifier
+            ownPID: ProcessInfo.processInfo.processIdentifier,
+            frontPID: NSWorkspace.shared.frontmostApplication?.processIdentifier
         )
     }
 
-    /// 3-rule zero-permission fullscreen detector covering:
-    /// 1. Native macOS fullscreen Spaces & Safari/Chrome HTML5 web video fullscreen (accounts for 32–38pt notch safe area when Menu Bar layer 24 is absent)
-    /// 2. Keynote / PowerPoint / WPS presentation slideshows (elevated window layer > 0 covering the display)
-    /// 3. Borderless / forced fullscreen video players & games (layer >= 0 covering full screen from y == minY)
-    /// Never false-triggers on maximized regular windows (e.g. Final Cut Pro at y=33) while Menu Bar layer 24 is visible.
+    /// Hardened zero-permission detector for non-Space fullscreen overlays (Keynote/PowerPoint slideshows & borderless forced fullscreen).
+    /// Native macOS fullscreen Spaces (YouTube/Bilibili/QuickTime/Safari/Chrome) are handled by `isDisplayInNativeFullscreenSpace(_:)` (`type == 4`).
+    /// Requires opaque windows (`alpha >= 0.95`) belonging to either the frontmost app or a known presentation/video player,
+    /// preventing background utilities (BetterDisplay, f.lux, TopNotch, live wallpapers) and auto-hidden menu bars from ever false-hiding the capsule.
     nonisolated static func isFullScreenAppCovering(
         screenCGRect: CGRect,
         notchSafeTop: CGFloat,
         windows: [WindowSnapshot],
-        ownPID: Int32
+        ownPID: Int32,
+        frontPID: Int32? = nil
     ) -> Bool {
-        let hasVisibleMenuBar = windows.contains { w in
-            w.layer == 24 && w.alpha > 0.01 && w.bounds.intersection(screenCGRect).width >= screenCGRect.width * 0.5
-        }
-
         let ignoredOwners: Set<String> = [
             "Window Server", "Dock", "Control Center", "Notification Center",
             "Wallpaper", "Spotlight", "Finder", "SystemUIServer", "screencaptureui"
+        ]
+        let knownMediaOrPresentationKeywords = [
+            "keynote", "powerpoint", "iina", "vlc", "quicktime", "mpv", "movist", "elmedia"
         ]
         let maxNotchOffset = max(notchSafeTop, 40) + 4
 
         for w in windows {
             guard w.layer >= 0 && w.layer <= 1000 else { continue }
             guard w.ownerPID != ownPID else { continue }
-            guard w.alpha > 0.01 else { continue }
+            // Must be an opaque solid surface (filters out translucent dimming/f.lux/filter overlays)
+            guard w.alpha >= 0.95 else { continue }
             guard !ignoredOwners.contains(w.ownerName) else { continue }
+
+            let ownerLower = w.ownerName.lowercased()
+            let isKnownMediaOrPPT = knownMediaOrPresentationKeywords.contains { ownerLower.contains($0) }
+            let isFrontmost = (frontPID != nil && w.ownerPID == frontPID)
+            guard isFrontmost || isKnownMediaOrPPT else { continue }
 
             let coversX = abs(w.bounds.minX - screenCGRect.minX) <= 4 && abs(w.bounds.width - screenCGRect.width) <= 4
             guard coversX else { continue }
 
-            // Rule 3: Borderless / forced fullscreen covering the entire display including the menu bar strip
+            // Borderless / forced fullscreen covering the entire display including the menu bar strip
             let coversFullFrameY = abs(w.bounds.minY - screenCGRect.minY) <= 4 && abs(w.bounds.height - screenCGRect.height) <= 4
             if coversFullFrameY {
                 return true
             }
 
-            // Below-notch fullscreen bounds (native fullscreen Space or presentation canvas beneath the physical notch)
+            // Elevated presentation / slideshow layer (e.g. Keynote, PowerPoint) beneath the physical notch
             let coversBelowNotchY = w.bounds.minY >= screenCGRect.minY - 4
                 && w.bounds.minY <= screenCGRect.minY + maxNotchOffset
                 && abs(w.bounds.maxY - screenCGRect.maxY) <= 4
-
-            // Rule 2: Elevated presentation / slideshow layer (e.g. Keynote, PowerPoint)
             if w.layer > 0 && coversBelowNotchY {
-                return true
-            }
-
-            // Rule 1: Native fullscreen Space / web HTML5 video fullscreen (system Menu Bar layer 24 is hidden)
-            if !hasVisibleMenuBar && w.layer == 0 && coversBelowNotchY {
                 return true
             }
         }

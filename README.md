@@ -9,7 +9,7 @@
     <strong>简体中文</strong> · <a href="README.en.md">English</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/Version-v1.3.2-0071E3?style=flat-square" alt="Version 1.3.2" />
+    <img src="https://img.shields.io/badge/Version-v1.3.3-0071E3?style=flat-square" alt="Version 1.3.3" />
     <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+" />
     <img src="https://img.shields.io/badge/Apple%20Silicon-arm64-0071E3?style=flat-square" alt="Apple Silicon" />
     <img src="https://img.shields.io/badge/License-MIT-34C759?style=flat-square" alt="MIT License" />
@@ -46,7 +46,7 @@
 
 ### 方式一：直接下载（推荐）
 
-1. 前往 [**Releases 页面**](https://github.com/SkyyyyLiu/token-master/releases/latest) 下载最新的 [`Token-Master-v1.3.2-arm64.zip`](https://github.com/SkyyyyLiu/token-master/releases/download/v1.3.2/Token-Master-v1.3.2-arm64.zip)（Apple Silicon，macOS 14.0+）。
+1. 前往 [**Releases 页面**](https://github.com/SkyyyyLiu/token-master/releases/latest) 下载最新的 [`Token-Master-v1.3.3-arm64.zip`](https://github.com/SkyyyyLiu/token-master/releases/download/v1.3.3/Token-Master-v1.3.3-arm64.zip)（Apple Silicon，macOS 14.0+）。
 2. 双击解压，将 **Token Master.app** 拖入 **应用程序（Applications）** 打开即可。
 3. **关于 macOS 安全提示**：当前安装包经 ad-hoc 签名并受 Sparkle Ed25519 更新签名保护，但暂未经过 Apple Developer ID 公证。首次打开若提示无法验证开发者，核对 Release 公布的 SHA-256 后，在 **系统设置 → 隐私与安全性** 点击 **「仍要打开」** 即可。
 4. **应用内签名更新**：内置 [Sparkle 2.11.1](https://github.com/sparkle-project/Sparkle) 每小时后台静默检查更新，有新版本时顶部胶囊亮起蓝色 `↑` 角标；点击「设置 → 软件更新」验签后手动确认安装，绝不后台静默强装。
@@ -81,6 +81,7 @@ cd token-master
 
 ## 📝 近期更新日志
 
+- **v1.3.3** *(2026-12-25)*：加固全屏自动隐身防误判逻辑，彻底排除后台调光/护眼/刘海工具覆盖层及“自动隐藏菜单栏”导致的 MacBook 内置屏误隐藏问题。
 - **v1.3.2** *(2026-12-25)*：彻底修复 MacBook 刘海屏原生全屏与网页全屏视频（如 YouTube / B站）胶囊不隐藏问题，由 macOS 系统级原生退出全屏 Space，同时保留 PPT 放映与强制无边框全屏自动隐身。
 - **v1.3.1** *(2026-12-25)*：升级全屏自动隐身检测，覆盖 Keynote/PowerPoint 全屏放映及强制无边框全屏，且不误伤铺满桌面的普通窗口。
 - **v1.3.0** *(2026-12-25)*：新增类似于 Apple Watch 同心环的设计（外环 5h 品牌色 + 内环周限冰铂银白，每 2 分钟柔切 8 秒且悬停即看）与 ≤ 2 渠道同品牌色并排双环；设置新增「并排显示 / 套环显示模式」；Antigravity 顶栏专注 Gemini；首次安装自动检测本机已装工具。
