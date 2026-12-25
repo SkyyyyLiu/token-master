@@ -18,7 +18,11 @@
 
 ---
 
-## ✨ 界面与核心亮点
+## ✨ 真实桌面效果与核心亮点
+
+<p align="center">
+  <img src="docs/images/v130-desktop-scene.jpg" alt="Token Master on macOS Desktop" width="100%" />
+</p>
 
 <p align="center">
   <img src="docs/images/v130-showcase-ui.jpg" alt="Token Master v1.3.0 Dual-Ring & Liquid Glass Showcase" width="100%" />

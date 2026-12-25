@@ -18,7 +18,11 @@
 
 ---
 
-## ✨ Interface & Highlights
+## ✨ On Your Mac Desktop & Highlights
+
+<p align="center">
+  <img src="docs/images/v130-desktop-scene.jpg" alt="Token Master on macOS Desktop" width="100%" />
+</p>
 
 <p align="center">
   <img src="docs/images/v130-showcase-ui.jpg" alt="Token Master v1.3.0 Dual-Ring & Liquid Glass Showcase" width="100%" />
