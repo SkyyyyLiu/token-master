@@ -12,6 +12,7 @@ final class AppSettings: ObservableObject {
         static let sideAutoHide = "sideAutoHide"
         static let hideInFullScreen = "hideInFullScreen"
         static let collapsedStyle = "collapsedStyle"
+        static let dualWindowDisplayMode = "dualWindowDisplayMode"
         static let multiScreenStrategy = "multiScreenStrategy"
         static let refreshIntervalSeconds = "refreshIntervalSeconds"
         static let workBuddyAnchor = "workBuddyAnchor"
@@ -45,6 +46,10 @@ final class AppSettings: ObservableObject {
 
     @Published var collapsedStyle: CollapsedDisplayStyle {
         didSet { defaults.set(collapsedStyle.rawValue, forKey: Keys.collapsedStyle) }
+    }
+
+    @Published var dualWindowDisplayMode: DualWindowDisplayMode {
+        didSet { defaults.set(dualWindowDisplayMode.rawValue, forKey: Keys.dualWindowDisplayMode) }
     }
 
     @Published var multiScreenStrategy: MultiScreenStrategy {
@@ -145,6 +150,7 @@ final class AppSettings: ObservableObject {
             self.hideInFullScreen = true
         }
         self.collapsedStyle = CollapsedDisplayStyle(rawValue: defaults.string(forKey: Keys.collapsedStyle) ?? "") ?? .twoLine
+        self.dualWindowDisplayMode = DualWindowDisplayMode(rawValue: defaults.string(forKey: Keys.dualWindowDisplayMode) ?? "") ?? .sideBySide
         self.multiScreenStrategy = MultiScreenStrategy(rawValue: defaults.string(forKey: Keys.multiScreenStrategy) ?? "") ?? .mainScreenOnly
         let savedInterval = defaults.integer(forKey: Keys.refreshIntervalSeconds)
         self.refreshIntervalSeconds = savedInterval > 0 ? savedInterval : 120
@@ -177,13 +183,13 @@ final class AppSettings: ObservableObject {
             }
             self.enabledProviders = parsed
         } else {
-            // Fresh install default: show 4 primary AI tools + System Battery on laptops (auto-hidden on desktops)
+            // Fresh install default: auto-detect tools actually installed on this Mac + System Battery on laptops.
             defaults.set(true, forKey: Keys.didMigrateDefaultBattery)
-            var initial: Set<ProviderID> = [.antigravity, .codex, .deepseek, .claude]
-            if detectedBattery {
-                initial.insert(.battery)
-            }
-            self.enabledProviders = initial
+            let customPath = defaults.string(forKey: Keys.agyCLIPath) ?? ""
+            self.enabledProviders = Self.detectInstalledProviders(
+                hasInternalBattery: detectedBattery,
+                customAgyCLIPath: customPath
+            )
         }
 
         if let data = defaults.data(forKey: Keys.workBuddyAnchor),
@@ -196,6 +202,64 @@ final class AppSettings: ObservableObject {
         if #available(macOS 13.0, *) {
             self.launchAtLogin = SMAppService.mainApp.status == .enabled
         }
+    }
+
+    /// Pure local filesystem & Keychain detection for fresh-install defaults (zero network/subprocess overhead).
+    static func detectInstalledProviders(
+        hasInternalBattery: Bool,
+        customAgyCLIPath: String = "",
+        fileManager: FileManager = .default,
+        homeDirectory: URL? = nil,
+        hasDeepSeekKey: Bool? = nil
+    ) -> Set<ProviderID> {
+        let home = (homeDirectory ?? fileManager.homeDirectoryForCurrentUser).path
+        var detected: Set<ProviderID> = []
+
+        // Antigravity: agy CLI binary, Antigravity.app, or ~/.gemini/antigravity
+        let hasAgy = AntigravityQuotaProvider.findAgyBinary(customPath: customAgyCLIPath) != nil
+            || fileManager.fileExists(atPath: "/Applications/Antigravity.app")
+            || fileManager.fileExists(atPath: "\(home)/Applications/Antigravity.app")
+            || fileManager.fileExists(atPath: "\(home)/.gemini/antigravity")
+        if hasAgy { detected.insert(.antigravity) }
+
+        // Codex: ~/.codex directory, Codex.app, or codex CLI
+        let hasCodex = fileManager.fileExists(atPath: "\(home)/.codex")
+            || fileManager.fileExists(atPath: "/Applications/Codex.app")
+            || fileManager.fileExists(atPath: "\(home)/Applications/Codex.app")
+            || fileManager.isExecutableFile(atPath: "/opt/homebrew/bin/codex")
+            || fileManager.isExecutableFile(atPath: "/usr/local/bin/codex")
+            || fileManager.isExecutableFile(atPath: "\(home)/.local/bin/codex")
+        if hasCodex { detected.insert(.codex) }
+
+        // Claude Code / Claude App: ~/.claude, statusline bridge file, Claude.app, or claude CLI
+        let hasClaude = fileManager.fileExists(atPath: "\(home)/.claude")
+            || fileManager.fileExists(atPath: "\(home)/.notch-ai-quota/claude-rate-limits.json")
+            || fileManager.fileExists(atPath: "/Applications/Claude.app")
+            || fileManager.fileExists(atPath: "\(home)/Applications/Claude.app")
+            || fileManager.isExecutableFile(atPath: "/opt/homebrew/bin/claude")
+            || fileManager.isExecutableFile(atPath: "/usr/local/bin/claude")
+            || fileManager.isExecutableFile(atPath: "\(home)/.local/bin/claude")
+        if hasClaude { detected.insert(.claude) }
+
+        // WorkBuddy: ~/.workbuddy/workbuddy.db or WorkBuddy.app
+        let hasWorkBuddy = fileManager.fileExists(atPath: "\(home)/.workbuddy/workbuddy.db")
+            || fileManager.fileExists(atPath: "/Applications/WorkBuddy.app")
+            || fileManager.fileExists(atPath: "\(home)/Applications/WorkBuddy.app")
+        if hasWorkBuddy { detected.insert(.workbuddy) }
+
+        // DeepSeek: cloud API only -> auto-enable only when an API key is already saved in Keychain
+        let dsKeyPresent = hasDeepSeekKey ?? {
+            guard let key = KeychainHelper.load(account: DeepSeekQuotaProvider.keychainAccount) else { return false }
+            return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }()
+        if dsKeyPresent { detected.insert(.deepseek) }
+
+        // System Battery: auto-enable on laptops, auto-hide on desktop Macs
+        if hasInternalBattery { detected.insert(.battery) }
+
+        // Safety fallback so a desktop Mac with zero detected tools still shows at least 1 entry
+        if detected.isEmpty { detected.insert(.antigravity) }
+        return detected
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {

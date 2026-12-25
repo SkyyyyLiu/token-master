@@ -96,6 +96,20 @@ enum CollapsedDisplayStyle: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+enum DualWindowDisplayMode: String, CaseIterable, Codable, Identifiable {
+    case sideBySide = "sideBySide"
+    case concentric = "concentric"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .sideBySide: return "并排显示"
+        case .concentric: return "套环显示模式"
+        }
+    }
+}
+
 enum MultiScreenStrategy: String, CaseIterable, Codable, Identifiable {
     case mainScreenOnly = "mainOnly"
     case followMouse = "followMouse"
@@ -249,6 +263,37 @@ struct ToolQuotaSnapshot: Identifiable, Equatable {
     var isLowQuota: Bool {
         guard case .ok = status, let frac = primaryRemainingFraction else { return false }
         return frac <= 0.15
+    }
+
+    var compactScopeBuckets: [QuotaBucket] {
+        if provider == .antigravity {
+            let gemini = buckets.filter { $0.groupName == "Gemini" }
+            if !gemini.isEmpty { return gemini }
+        }
+        return buckets
+    }
+
+    var compactShortBucket: QuotaBucket? {
+        compactScopeBuckets
+            .filter { ($0.windowMinutes ?? 99999) < 10080 }
+            .min(by: { ($0.windowMinutes ?? 99999) < ($1.windowMinutes ?? 99999) })
+    }
+
+    var compactWeeklyBucket: QuotaBucket? {
+        compactScopeBuckets.first { $0.windowMinutes == 10080 }
+    }
+
+    var isCompactWeeklyExhausted: Bool {
+        guard let w = compactWeeklyBucket else { return false }
+        return !w.isDisabled && !w.isUnavailable && w.remainingFraction <= 0.005
+    }
+
+    /// True when this provider has both an active 5h short window and an active 7d weekly window suitable for dual-ring display.
+    var hasCompactDualWindows: Bool {
+        guard case .ok = status else { return false }
+        guard provider == .antigravity || provider == .codex || provider == .claude else { return false }
+        guard let s = compactShortBucket, let w = compactWeeklyBucket else { return false }
+        return !s.isUnavailable && !w.isUnavailable && !w.isDisabled
     }
 
     static func placeholder(for provider: ProviderID) -> ToolQuotaSnapshot {

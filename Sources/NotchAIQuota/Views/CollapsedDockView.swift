@@ -67,9 +67,19 @@ struct CollapsedDockView: View {
 
     @State private var slotFrames: [ProviderID: CGRect] = [:]
     @State private var reorderingProvider: ProviderID? = nil
+    @State private var hoveredProvider: ProviderID? = nil
+    @State private var autoPeekWeekly: Bool = false
 
     private var providers: [ProviderID] {
         monitor.visibleProviders
+    }
+
+    private var shouldExpandDualRings: Bool {
+        settings.dualWindowDisplayMode == .sideBySide && providers.count <= 2
+    }
+
+    private var shouldRunWeeklyCarousel: Bool {
+        !shouldExpandDualRings && providers.contains { monitor.snapshot(for: $0).hasCompactDualWindows }
     }
 
     var body: some View {
@@ -95,6 +105,24 @@ struct CollapsedDockView: View {
         .animation(.spring(response: 0.26, dampingFraction: 0.80), value: providers)
         .onHover { hovering in
             onHoverChanged(hovering)
+        }
+        .task(id: shouldRunWeeklyCarousel) {
+            guard shouldRunWeeklyCarousel else {
+                autoPeekWeekly = false
+                return
+            }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 120_000_000_000)
+                guard !Task.isCancelled else { break }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    autoPeekWeekly = true
+                }
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                guard !Task.isCancelled else { break }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    autoPeekWeekly = false
+                }
+            }
         }
         .background(
             DragCaptureOverlay(
@@ -489,45 +517,158 @@ struct CollapsedDockView: View {
         let valueFontSize: CGFloat = topCapsuleHeight <= 25 ? 8.8 : (topCapsuleHeight <= 30 ? 9.6 : 10.0)
         let timeFontSize: CGFloat = topCapsuleHeight <= 25 ? 7.0 : (topCapsuleHeight <= 30 ? 7.6 : 8.0)
 
+        let hasDual = snap.hasCompactDualWindows && refill == nil
+        let weeklyTint = colorScheme == .dark
+            ? Color(red: 0.58, green: 0.77, blue: 1.00)
+            : Color(red: 0.11, green: 0.31, blue: 0.85)
+
         return Button {
             onSelectProvider(provider)
         } label: {
-            HStack(spacing: 4) {
-                ActivityRingView(
-                    provider: provider,
-                    fraction: snap.primaryRemainingFraction,
-                    isLowQuota: low,
-                    lowQuotaUrgency: urgency,
-                    diameter: ringDiameter,
-                    lineWidth: ringLineWidth,
-                    showLogoInside: false,
-                    refillEvent: refill,
-                    batteryDetail: snap.batteryDetail
-                )
+            Group {
+                if hasDual, let shortB = snap.compactShortBucket, let weeklyB = snap.compactWeeklyBucket {
+                    if shouldExpandDualRings {
+                        // <= 2 providers & Side-by-Side mode: two rings in the SAME brand color (5h first, Weekly second)
+                        let shortLow = shortB.remainingFraction <= settings.lowQuotaThreshold
+                        let weeklyLow = weeklyB.remainingFraction <= settings.lowQuotaThreshold
+                        let shortUrg = shortLow ? max(0.05, 1.0 - shortB.remainingFraction / settings.lowQuotaThreshold) : 0
+                        let weeklyUrg = weeklyLow ? max(0.05, 1.0 - weeklyB.remainingFraction / settings.lowQuotaThreshold) : 0
+                        let shortTime = Self.shortBucketTimeText(shortB, now: monitor.tickNow, isWeeklyExhausted: snap.isCompactWeeklyExhausted)
+                        let weeklyTime = Self.weeklyBucketTimeText(weeklyB, now: monitor.tickNow)
 
-                if settings.collapsedStyle == .twoLine && !compact && provider != .deepseek {
-                    VStack(alignment: .leading, spacing: -1) {
-                        Text(snap.primaryValueText)
-                            .font(.system(size: valueFontSize, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(low ? Color.red : .primary)
-                            .urgentBreathing(urgency)
-                            .lineLimit(1)
+                        HStack(spacing: 6) {
+                            HStack(spacing: 4) {
+                                ActivityRingView(
+                                    provider: provider,
+                                    fraction: shortB.remainingFraction,
+                                    isLowQuota: shortLow,
+                                    lowQuotaUrgency: shortUrg,
+                                    diameter: ringDiameter,
+                                    lineWidth: ringLineWidth,
+                                    showLogoInside: false,
+                                    refillEvent: nil,
+                                    batteryDetail: nil
+                                )
+                                dualTextStack(
+                                    value: "\(shortB.remainingPercent)%",
+                                    time: shortTime,
+                                    isLow: shortLow,
+                                    urgency: shortUrg,
+                                    timeColor: nil,
+                                    compact: compact,
+                                    valueFontSize: valueFontSize,
+                                    timeFontSize: timeFontSize,
+                                    minWidth: 34
+                                )
+                            }
 
-                        Text(refill?.message ?? snap.primaryTimeText)
-                            .font(.system(size: timeFontSize, weight: .medium, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(refill != nil ? ProviderThemePalette.accentColor(for: provider, isLowQuota: false, batteryDetail: snap.batteryDetail) : (low ? Color.red.opacity(0.9) : .secondary))
-                            .urgentBreathing(urgency)
-                            .lineLimit(1)
+                            HStack(spacing: 4) {
+                                ActivityRingView(
+                                    provider: provider,
+                                    fraction: weeklyB.remainingFraction,
+                                    isLowQuota: weeklyLow,
+                                    lowQuotaUrgency: weeklyUrg,
+                                    diameter: max(15, ringDiameter - 1.4),
+                                    lineWidth: max(2.3, ringLineWidth * 0.84),
+                                    showLogoInside: false,
+                                    refillEvent: nil,
+                                    batteryDetail: nil
+                                )
+                                .opacity(weeklyLow ? 1.0 : 0.88)
+
+                                dualTextStack(
+                                    value: "\(weeklyB.remainingPercent)%",
+                                    time: weeklyTime,
+                                    isLow: weeklyLow,
+                                    urgency: weeklyUrg,
+                                    timeColor: weeklyLow ? Color.red.opacity(0.9) : weeklyTint,
+                                    compact: compact,
+                                    valueFontSize: valueFontSize,
+                                    timeFontSize: timeFontSize,
+                                    minWidth: 38
+                                )
+                            }
+                        }
+                    } else {
+                        // > 2 providers OR Concentric mode: Apple Watch nested ring (outer 5h brand + inner Weekly Ice Silver)
+                        let showWeekly = snap.isCompactWeeklyExhausted || hoveredProvider == provider || autoPeekWeekly
+                        let shortLow = shortB.remainingFraction <= settings.lowQuotaThreshold
+                        let weeklyLow = weeklyB.remainingFraction <= settings.lowQuotaThreshold
+                        let shortUrg = shortLow ? max(0.05, 1.0 - shortB.remainingFraction / settings.lowQuotaThreshold) : 0
+                        let weeklyUrg = weeklyLow ? max(0.05, 1.0 - weeklyB.remainingFraction / settings.lowQuotaThreshold) : 0
+
+                        let displayVal = showWeekly ? "\(weeklyB.remainingPercent)%" : "\(shortB.remainingPercent)%"
+                        let displayTime = showWeekly
+                            ? Self.weeklyBucketTimeText(weeklyB, now: monitor.tickNow)
+                            : Self.shortBucketTimeText(shortB, now: monitor.tickNow, isWeeklyExhausted: snap.isCompactWeeklyExhausted)
+                        let displayLow = showWeekly ? weeklyLow : shortLow
+                        let displayUrg = showWeekly ? weeklyUrg : shortUrg
+
+                        HStack(spacing: 4) {
+                            ConcentricActivityRingView(
+                                provider: provider,
+                                shortFraction: shortB.remainingFraction,
+                                weeklyFraction: weeklyB.remainingFraction,
+                                isShortLow: shortLow,
+                                isWeeklyLow: weeklyLow,
+                                shortUrgency: shortUrg,
+                                weeklyUrgency: weeklyUrg,
+                                focusWeekly: showWeekly,
+                                diameter: ringDiameter
+                            )
+
+                            dualTextStack(
+                                value: displayVal,
+                                time: displayTime,
+                                isLow: displayLow,
+                                urgency: displayUrg,
+                                timeColor: showWeekly ? (displayLow ? Color.red.opacity(0.9) : weeklyTint) : nil,
+                                compact: compact,
+                                valueFontSize: valueFontSize,
+                                timeFontSize: timeFontSize,
+                                minWidth: 38
+                            )
+                        }
                     }
                 } else {
-                    Text(low && snap.primaryResetDate != nil ? snap.primaryTimeText : snap.primaryValueText)
-                        .font(.system(size: valueFontSize + 0.4, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(low ? Color.red : .primary)
-                        .urgentBreathing(urgency)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        ActivityRingView(
+                            provider: provider,
+                            fraction: snap.primaryRemainingFraction,
+                            isLowQuota: low,
+                            lowQuotaUrgency: urgency,
+                            diameter: ringDiameter,
+                            lineWidth: ringLineWidth,
+                            showLogoInside: false,
+                            refillEvent: refill,
+                            batteryDetail: snap.batteryDetail
+                        )
+
+                        if settings.collapsedStyle == .twoLine && !compact && provider != .deepseek {
+                            VStack(alignment: .leading, spacing: -1) {
+                                Text(snap.primaryValueText)
+                                    .font(.system(size: valueFontSize, weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(low ? Color.red : .primary)
+                                    .urgentBreathing(urgency)
+                                    .lineLimit(1)
+
+                                Text(refill?.message ?? snap.primaryTimeText)
+                                    .font(.system(size: timeFontSize, weight: .medium, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundStyle(refill != nil ? ProviderThemePalette.accentColor(for: provider, isLowQuota: false, batteryDetail: snap.batteryDetail) : (low ? Color.red.opacity(0.9) : .secondary))
+                                    .urgentBreathing(urgency)
+                                    .lineLimit(1)
+                            }
+                        } else {
+                            Text(low && snap.primaryResetDate != nil ? snap.primaryTimeText : snap.primaryValueText)
+                                .font(.system(size: valueFontSize + 0.4, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(low ? Color.red : .primary)
+                                .urgentBreathing(urgency)
+                                .lineLimit(1)
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 2)
@@ -546,6 +687,16 @@ struct CollapsedDockView: View {
             )
             .scaleEffect(isReordering ? 1.12 : 1.0)
             .contentShape(Rectangle())
+            .onHover { hovering in
+                guard hasDual && !shouldExpandDualRings else { return }
+                withAnimation(.easeInOut(duration: 0.20)) {
+                    if hovering {
+                        hoveredProvider = provider
+                    } else if hoveredProvider == provider {
+                        hoveredProvider = nil
+                    }
+                }
+            }
             .background(
                 GeometryReader { geo in
                     Color.clear.preference(
@@ -557,7 +708,62 @@ struct CollapsedDockView: View {
         }
         .buttonStyle(.plain)
         .pointingHandCursor()
-        .help("\(provider.displayName) · 点击看详情 · 长按圆环可拖动调顺序 · 直接拖动可换边")
+        .help("\(provider.displayName) · 悬停看周额度 · 点击看详情 · 长按圆环可拖动调顺序 · 直接拖动可换边")
+    }
+
+    @ViewBuilder
+    private func dualTextStack(
+        value: String,
+        time: String,
+        isLow: Bool,
+        urgency: Double,
+        timeColor: Color?,
+        compact: Bool,
+        valueFontSize: CGFloat,
+        timeFontSize: CGFloat,
+        minWidth: CGFloat
+    ) -> some View {
+        if settings.collapsedStyle == .twoLine && !compact {
+            VStack(alignment: .leading, spacing: -1) {
+                Text(value)
+                    .font(.system(size: valueFontSize, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(isLow ? Color.red : .primary)
+                    .urgentBreathing(urgency)
+                    .lineLimit(1)
+
+                Text(time)
+                    .font(.system(size: timeFontSize, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(timeColor ?? (isLow ? Color.red.opacity(0.9) : .secondary))
+                    .urgentBreathing(urgency)
+                    .lineLimit(1)
+            }
+            .frame(minWidth: minWidth, alignment: .leading)
+        } else {
+            Text(value)
+                .font(.system(size: valueFontSize + 0.4, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(isLow ? Color.red : .primary)
+                .urgentBreathing(urgency)
+                .lineLimit(1)
+                .frame(minWidth: 28, alignment: .leading)
+        }
+    }
+
+    private static func shortBucketTimeText(_ bucket: QuotaBucket, now: Date, isWeeklyExhausted: Bool) -> String {
+        if isWeeklyExhausted { return "周限受阻" }
+        if let reset = bucket.resetDate {
+            return TimeFormatters.shortCountdown(to: reset, now: now)
+        }
+        return bucket.remainingFraction >= 0.995 ? "5h 满额" : "--"
+    }
+
+    private static func weeklyBucketTimeText(_ bucket: QuotaBucket, now: Date) -> String {
+        if let reset = bucket.resetDate {
+            return "周 " + TimeFormatters.shortCountdown(to: reset, now: now)
+        }
+        return bucket.remainingFraction >= 0.995 ? "周 满额" : "周 --"
     }
 }
 

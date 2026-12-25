@@ -143,4 +143,59 @@ final class AntigravityQuotaTests: XCTestCase {
         XCTAssertNil(snap.primaryResetDate)
         XCTAssertFalse(snap.buckets[0].isUnavailable)
     }
+
+    func testCompactBarFocusesOnGeminiOnlyIgnoringLowerThirdPartyGroup() throws {
+        let snap = try parse([
+            "command": [
+                "name": "usage",
+                "data": [
+                    "groups": [
+                        [
+                            "name": "Gemini Models",
+                            "buckets": [
+                                ["id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.98, "reset_time": iso(3 * 86400)],
+                                ["id": "gemini-5h", "window": "5h", "remaining_fraction": 0.94, "reset_time": iso(5 * 3600)]
+                            ]
+                        ],
+                        [
+                            "name": "Claude and GPT models",
+                            "buckets": [
+                                ["id": "3p-weekly", "window": "weekly", "remaining_fraction": 0.0, "reset_time": iso(6 * 86400)],
+                                ["id": "3p-5h", "window": "5h", "remaining_fraction": 0.12, "disabled": true]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ])
+
+        // Compact bar must show Gemini (94% 5h / 98% weekly) even when Claude/GPT is exhausted
+        XCTAssertEqual(snap.primaryValueText, "94%")
+        XCTAssertTrue(snap.hasCompactDualWindows)
+        XCTAssertEqual(snap.compactShortBucket?.id, "gemini-5h")
+        XCTAssertEqual(snap.compactWeeklyBucket?.id, "gemini-weekly")
+        XCTAssertFalse(snap.isCompactWeeklyExhausted)
+        // Detail buckets still preserve both groups
+        XCTAssertEqual(snap.buckets.count, 4)
+    }
+
+    @MainActor
+    func testAutoDetectInstalledProvidersRespectsFilesystemAndBattery() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("tm-detect-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        // Create only ~/.codex in the isolated fake home directory
+        try FileManager.default.createDirectory(at: tmp.appendingPathComponent(".codex"), withIntermediateDirectories: true)
+
+        let detected = AppSettings.detectInstalledProviders(
+            hasInternalBattery: true,
+            customAgyCLIPath: "/nonexistent/agy",
+            homeDirectory: tmp,
+            hasDeepSeekKey: false
+        )
+        XCTAssertTrue(detected.contains(.codex))
+        XCTAssertTrue(detected.contains(.battery))
+        XCTAssertFalse(detected.contains(.deepseek))
+    }
 }

@@ -104,6 +104,39 @@ enum ProviderThemePalette {
         )
     }
 
+    /// Scheme A (Ice Platinum Silver) for concentric inner Weekly ring:
+    /// neutral across all brand outer rings, automatically switches to deep slate on Light Mode glass.
+    static func weeklyInnerRingGradient(isLowQuota: Bool, colorScheme: ColorScheme = .dark) -> LinearGradient {
+        if isLowQuota {
+            return LinearGradient(
+                colors: [
+                    Color(red: 1.00, green: 0.44, blue: 0.38),
+                    Color(red: 1.00, green: 0.23, blue: 0.19)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        if colorScheme == .light {
+            return LinearGradient(
+                colors: [
+                    Color(red: 0.28, green: 0.33, blue: 0.41),
+                    Color(red: 0.12, green: 0.16, blue: 0.23)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        return LinearGradient(
+            colors: [
+                Color(red: 0.95, green: 0.96, blue: 1.00),
+                Color(red: 0.61, green: 0.71, blue: 0.86)
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
     static func linearBarGradient(for provider: ProviderID, isLowQuota: Bool) -> LinearGradient {
         LinearGradient(
             colors: silkColors(for: provider, isLowQuota: isLowQuota),
@@ -423,5 +456,92 @@ struct ActivityRingView: View {
         return colorScheme == .dark
             ? Color.white.opacity(0.12)
             : Color.black.opacity(0.08)
+    }
+}
+
+/// Apple Watch-style concentric dual-ring for top bar compact slots (>2 channels or Concentric mode):
+/// - Outer ring: 5-hour short window in provider's brand silk/aurora palette
+/// - Inner ring: 7-day weekly window in Scheme A Ice Platinum Silver (or urgent red when low)
+/// - When `focusWeekly` is true (periodic 8s peek or hover), outer dims to 0.30 and inner highlights.
+struct ConcentricActivityRingView: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let provider: ProviderID
+    let shortFraction: Double
+    let weeklyFraction: Double
+    let isShortLow: Bool
+    let isWeeklyLow: Bool
+    let shortUrgency: Double
+    let weeklyUrgency: Double
+    let focusWeekly: Bool
+    let diameter: CGFloat
+
+    private var outerLineWidth: CGFloat { max(2.4, diameter * 0.13) }
+    private var innerLineWidth: CGFloat { max(2.0, diameter * 0.108) }
+    private var ringGap: CGFloat { max(1.1, diameter * 0.062) }
+    private var innerDiameter: CGFloat {
+        max(8, diameter - outerLineWidth - innerLineWidth - ringGap * 2)
+    }
+
+    var body: some View {
+        let track = colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.11)
+        let clampedShort = max(0.02, min(1.0, shortFraction))
+        let clampedWeekly = max(0.02, min(1.0, weeklyFraction))
+
+        ZStack {
+            // Outer 5h Ring
+            ZStack {
+                Circle()
+                    .stroke(isShortLow ? Color.red.opacity(0.22) : track, lineWidth: outerLineWidth)
+
+                if provider == .antigravity && !isShortLow {
+                    Circle()
+                        .trim(from: 0, to: clampedShort)
+                        .stroke(
+                            ProviderThemePalette.antigravityAuroraGradient(),
+                            style: StrokeStyle(lineWidth: outerLineWidth, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                } else {
+                    Circle()
+                        .trim(from: 0, to: clampedShort)
+                        .stroke(
+                            ProviderThemePalette.ringLinearGradient(for: provider, isLowQuota: isShortLow, colorScheme: colorScheme),
+                            style: StrokeStyle(lineWidth: outerLineWidth, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                }
+            }
+            .frame(width: diameter, height: diameter)
+            .opacity(focusWeekly ? 0.30 : 1.0)
+            .urgentBreathing(focusWeekly ? 0 : shortUrgency)
+
+            // Inner Weekly Ring (Scheme A: Ice Platinum Silver)
+            ZStack {
+                Circle()
+                    .stroke(isWeeklyLow ? Color.red.opacity(0.24) : track, lineWidth: innerLineWidth)
+
+                Circle()
+                    .trim(from: 0, to: clampedWeekly)
+                    .stroke(
+                        ProviderThemePalette.weeklyInnerRingGradient(isLowQuota: isWeeklyLow, colorScheme: colorScheme),
+                        style: StrokeStyle(lineWidth: innerLineWidth, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: innerDiameter, height: innerDiameter)
+            .opacity(focusWeekly ? 1.0 : 0.86)
+            .shadow(
+                color: focusWeekly
+                    ? (colorScheme == .dark ? Color.white.opacity(0.55) : Color.blue.opacity(0.35))
+                    : .clear,
+                radius: focusWeekly ? 2.5 : 0
+            )
+            .urgentBreathing(weeklyUrgency)
+        }
+        .frame(width: diameter, height: diameter)
+        .animation(.easeInOut(duration: 0.25), value: focusWeekly)
+        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: shortFraction)
+        .animation(.spring(response: 0.45, dampingFraction: 0.82), value: weeklyFraction)
     }
 }

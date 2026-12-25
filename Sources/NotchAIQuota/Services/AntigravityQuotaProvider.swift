@@ -298,10 +298,13 @@ final class AntigravityQuotaProvider {
 
         guard !buckets.isEmpty else { return nil }
 
-        // Select primary from each group's effective active bucket (ignoring disabled/unavailable buckets).
-        // Within each group, 5h takes precedence over a positive weekly balance; only an exhausted weekly cap drives 0%.
-        let activeCandidates: [QuotaBucket] = !groupEffectives.isEmpty
-            ? groupEffectives.map(\.bucket)
+        // Top compact bar focuses on Gemini Models only (Claude/GPT remains visible in detail view).
+        // Fall back to other groups only if no Gemini group exists in the payload.
+        let geminiEffectives = groupEffectives.filter { $0.groupName == "Gemini" }
+        let preferredEffectives = geminiEffectives.isEmpty ? groupEffectives : geminiEffectives
+
+        let activeCandidates: [QuotaBucket] = !preferredEffectives.isEmpty
+            ? preferredEffectives.map(\.bucket)
             : buckets.filter { !$0.isDisabled && !$0.isUnavailable }
 
         guard let primary = activeCandidates.min(by: { a, b in

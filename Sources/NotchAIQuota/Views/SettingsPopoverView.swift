@@ -25,7 +25,7 @@ struct SettingsPopoverView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            settingSection(title: "显示的项目（WorkBuddy 默认隐藏，系统电量默认排最右）") {
+            settingSection(title: "显示的项目（首次安装自动检测本机已装工具）") {
                 LazyVGrid(columns: providerColumns, alignment: .leading, spacing: 6) {
                     ForEach(ProviderID.allCases) { provider in
                         let isUnavailableBattery = (provider == .battery && !settings.hasInternalBattery)
@@ -104,6 +104,26 @@ struct SettingsPopoverView: View {
                             .buttonStyle(.plain)
                             .pointingHandCursor()
                         }
+                    }
+                }
+            }
+
+            settingSection(title: "双窗口显示") {
+                HStack(spacing: 4) {
+                    ForEach(DualWindowDisplayMode.allCases) { mode in
+                        let selected = settings.dualWindowDisplayMode == mode
+                        Button {
+                            settings.dualWindowDisplayMode = mode
+                        } label: {
+                            Text(mode.label)
+                                .font(.system(size: 10.5, weight: selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? selectedOptionColor : .secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 4.5)
+                                .background(LiquidGlassCapsuleBackground(isProminent: selected))
+                        }
+                        .buttonStyle(.plain)
+                        .pointingHandCursor()
                     }
                 }
             }
