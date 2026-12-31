@@ -33,8 +33,13 @@ final class QuotaMonitor: ObservableObject {
     private var batteryWatcher: SystemBatteryWatcher?
 
     private var pollTimer: Timer?
+    private var criticalPollTimer: Timer?
     private var clockTimer: Timer?
+    private var isCriticalRefreshing: Bool = false
     private var cancellables = Set<AnyCancellable>()
+
+    /// Fast polling interval (seconds) when any visible token provider is in the critical 0% < remaining < 5% zone.
+    static let criticalFastRefreshInterval: TimeInterval = 15
 
     init(settings: AppSettings, isLab: Bool = false) {
         self.settings = settings
@@ -66,6 +71,13 @@ final class QuotaMonitor: ObservableObject {
             .dropFirst()
             .sink { [weak self] _ in
                 Task { await self?.refreshWorkBuddyOnly() }
+            }
+            .store(in: &cancellables)
+
+        settings.$enabledProviders
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.syncCriticalFastPollingTimer()
             }
             .store(in: &cancellables)
 
@@ -196,6 +208,80 @@ final class QuotaMonitor: ObservableObject {
             applyBatterySnapshot(batteryProvider.fetch())
         }
         hasCompletedInitialFetch = true
+        syncCriticalFastPollingTimer()
+    }
+
+    /// True when a token-based AI provider is in the critical danger zone (`0% < remaining < 5%`),
+    /// where fast 15s polling catches exhaustion to `0%` immediately instead of lingering at stale 1%–4%.
+    /// Automatically turns off once confirmed at `0%` (blocked until reset) or once back at `>= 5%`.
+    nonisolated static func needsCriticalFastRefresh(_ snap: ToolQuotaSnapshot) -> Bool {
+        guard case .ok = snap.status else { return false }
+        guard snap.provider == .antigravity || snap.provider == .codex || snap.provider == .claude else { return false }
+        if snap.isCompactWeeklyExhausted { return false }
+        if let f = snap.primaryRemainingFraction, f <= 0.005 { return false }
+        if let f = snap.primaryRemainingFraction, f < 0.05 { return true }
+        return snap.compactScopeBuckets.contains { b in
+            !b.isDisabled && !b.isUnavailable && b.remainingFraction > 0.005 && b.remainingFraction < 0.05
+        }
+    }
+
+    var criticalLowTokenProviders: [ProviderID] {
+        visibleProviders.filter { id in
+            guard let snap = snapshots[id] else { return false }
+            return Self.needsCriticalFastRefresh(snap)
+        }
+    }
+
+    private func syncCriticalFastPollingTimer() {
+        guard !isLab else { return }
+        let needsFast = !criticalLowTokenProviders.isEmpty
+        if needsFast && criticalPollTimer == nil {
+            criticalPollTimer = Timer.scheduledTimer(
+                withTimeInterval: Self.criticalFastRefreshInterval,
+                repeats: true
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    await self?.refreshCriticalProvidersOnly()
+                }
+            }
+        } else if !needsFast && criticalPollTimer != nil {
+            criticalPollTimer?.invalidate()
+            criticalPollTimer = nil
+        }
+    }
+
+    /// Fast-refreshes ONLY the visible token providers currently in `(0%, 5%)` without hammering healthy providers.
+    private func refreshCriticalProvidersOnly() async {
+        guard !isLab, !isRefreshing, !isCriticalRefreshing else { return }
+        let targets = criticalLowTokenProviders
+        guard !targets.isEmpty else {
+            syncCriticalFastPollingTimer()
+            return
+        }
+        isCriticalRefreshing = true
+        defer {
+            isCriticalRefreshing = false
+            lastRefreshDate = Date()
+            tickNow = Date()
+            syncCriticalFastPollingTimer()
+        }
+
+        let customAgy = settings.customAgyCLIPath
+        for id in targets {
+            switch id {
+            case .antigravity:
+                let snap = await antigravityProvider.fetch(customCLIPath: customAgy)
+                applySnapshotWithResetDetection(snap)
+            case .codex:
+                let snap = await codexProvider.fetch(forceLiveRPC: true)
+                applySnapshotWithResetDetection(snap)
+            case .claude:
+                let snap = await claudeProvider.fetch()
+                applySnapshotWithResetDetection(snap)
+            default:
+                break
+            }
+        }
     }
 
     /// Detect when a 5h or weekly window refills / resets and fire the ring refill celebration
